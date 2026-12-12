@@ -22,49 +22,56 @@
   /* paper grain over the whole page */
   body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;opacity:.22;
     background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .28 0 0 0 0 .18 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");}
-  .wrap{max-width:980px;margin:0 auto;padding:0 16px 48px}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 16px 48px}
 
   /* ---------- hero scene ---------- */
-  .hero{position:relative;width:100%;aspect-ratio:1376/700;max-height:560px;overflow:hidden}
-  .hero svg, .hero canvas, .hero #fallback{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover}
+  /* the picture takes the space that is left, so the whole chart fits on the first screen (laptop, TV) */
+  .hero{position:relative;width:100%;height:clamp(320px, calc(100vh - 252px), 51vw);min-height:320px;overflow:hidden}
+  .hero canvas, .hero #fallback{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover;object-position:50% 60%}
+  @media (min-height:860px){ .hero{height:clamp(320px, calc(100vh - 320px), 51vw)} }
+  /* things on top of the picture: they only slide, so the browser never has to repaint them */
+  .stage{position:absolute;left:0;top:0;width:1376px;height:700px;transform-origin:0 0;pointer-events:none}
+  .stage > *{position:absolute;left:0;top:0}
+  #crab{width:84px;height:44px;object-fit:contain;transform-origin:42px 30px;will-change:transform}
+  #gull{width:132px;height:151px;overflow:hidden;transform-origin:66px 85px;will-change:transform}
+  #gullWings{position:absolute;left:0;top:0;width:528px;height:151px;max-width:none;will-change:transform}
+  .glow{position:absolute;width:26px;height:26px;margin:-13px;border-radius:50%;background:radial-gradient(circle,rgba(255,225,150,.75),rgba(255,217,138,.28) 35%,rgba(255,217,138,0) 70%)}
+  #lighthouse{width:46px;height:46px;margin:-23px;will-change:opacity}
   .hero canvas{opacity:0;transition:opacity .6s}
-  .hero::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:60px;
-    background:linear-gradient(to bottom,rgba(244,235,221,0),var(--paper))}
-  .hero-title{position:absolute;left:28px;top:6px;color:#4a3a2e;text-shadow:0 1px 0 rgba(255,255,255,.5)}
+  .hero::after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:62px;
+    background:linear-gradient(to bottom,rgba(244,235,221,0),var(--paper) 90%)}
+  .hero-title{position:absolute;left:32px;top:30px;color:#4a3a2e;text-shadow:0 1px 0 rgba(255,255,255,.5)}
   .hero-title h1{margin:0;line-height:1.1;font-family:"Itim",cursive;font-size:clamp(28px,4.4vw,46px);font-weight:400;letter-spacing:.5px}
-  .hero-title p{margin:4px 0 0;font-size:13px;opacity:.85}
+  .hero-title p{margin:5px 0 0;font-size:18px;font-weight:600;opacity:.92}
   .hero.night .hero-title{color:#fdf3e1;text-shadow:0 2px 10px rgba(0,0,0,.45)}
-  @media (max-width:640px){ .hero{aspect-ratio:4/3.4} .hero-title{top:50px;left:20px} .tools{right:12px;top:12px} }
-  .tools{position:absolute;right:16px;top:16px;z-index:3;display:flex;gap:8px;align-items:center}
-  .lang{display:flex;background:rgba(251,246,236,.85);border:1.5px solid #d9c8ae;border-radius:999px;padding:2px}
-  .lang button{border:0;background:none;font:800 12px Nunito,sans-serif;color:var(--muted);padding:4px 10px;border-radius:999px;cursor:pointer}
-  .lang button.on{background:var(--moss);color:#fff}
+  /* water level and weather, half see-through, on the sky */
+  .metrics{position:absolute;right:24px;top:24px;z-index:3;display:flex;gap:12px}
+  .metric{display:grid;grid-template-columns:auto auto;justify-content:start;align-items:center;column-gap:8px;text-align:left;
+    margin:0;padding:8px 18px 10px 14px;border:1.5px solid rgba(255,250,238,.55);border-radius:20px;background:rgba(251,246,236,.58);color:var(--ink);font:inherit;transition:background .6s}
+  .hero.night .metric{background:rgba(251,246,236,.70)}
+  button.metric{cursor:pointer}
+  .metric .lbl{grid-column:1 / -1;font-size:14px;font-weight:600;color:#5d4d3c}
+  .metric .mi{display:grid;place-items:center;width:44px;height:44px}
+  .metric .mi svg{width:44px;height:44px}
+  #wxIco svg{transform:translateY(3px)}   /* the cloud sits higher in its box than the water icon */
+  .metric .val{font-family:"Itim",cursive;font-size:40px;line-height:1}
+  @media (max-width:760px){
+    .hero{height:85vw;max-height:62vh}
+    .hero-title{left:20px;top:12px} .hero-title p{font-size:15px;margin-top:2px}
+    .metrics{left:16px;right:auto;top:76px;gap:8px}
+    .metric{padding:3px 12px 3px 8px;border-radius:14px;column-gap:4px}
+    .metric .lbl{display:none} .metric .mi,.metric .mi svg{width:28px;height:28px} .metric .val{font-size:23px}
+  }
 
   /* ---------- current level card ---------- */
-  .card{background:var(--card);border:2px solid #d9c8ae;border-radius:24px 20px 26px 18px;padding:20px 22px;margin-top:-40px;position:relative;z-index:2;
+  .card{background:var(--card);border:2px solid #d9c8ae;border-radius:24px 20px 26px 18px;padding:14px 22px 10px;margin-top:-40px;position:relative;z-index:2;
         box-shadow:3px 4px 0 rgba(90,70,40,.10)}
-  .now{display:flex;flex-direction:column;align-items:flex-start;gap:12px}
-  .metrics{display:flex;flex-wrap:wrap;gap:14px 34px}
-  .metric.wxm{background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
-  .metric{display:grid;grid-template-columns:auto auto;justify-content:start;align-items:center;column-gap:8px;row-gap:2px}
-  .metric > div{display:contents}
-  .metric .lbl{grid-column:1 / -1;grid-row:1}
-  .metric .mi{grid-row:2;display:grid;place-items:center;width:50px;height:50px}
-  .metric .mi svg{width:50px;height:50px}
-  .metric .mi{align-self:end;margin-bottom:2px}
-  #wxIco svg{transform:translateY(5px)}   /* the cloud sits higher in its box than the water icon */
-  .metric .lbl{font-size:15px;color:var(--muted)}
-  .metric .val{font-family:"Itim",cursive;font-size:46px;line-height:1}
-  .chip{display:inline-flex;align-items:center;gap:6px;background:#e3eff0;color:#2f6f86;border-radius:999px;padding:6px 14px;font-weight:700;font-size:14px}
-  .chip.fall{background:#f8e3d2;color:#a8592a}
-  .next{font-size:14px;color:var(--muted)}
-  .next b{color:var(--ink)}
   .src{font-size:12px;color:var(--muted)}
   .src.live{color:var(--moss);font-weight:700}
   .note a{color:inherit}
 
   /* ---------- chart ---------- */
-  .days-wrap{display:flex;align-items:center;gap:6px;margin:18px 0 6px}
+  .days-wrap{display:flex;align-items:center;gap:6px;margin:0 0 4px}
   .days{flex:1;display:flex;gap:8px;overflow-x:auto;scroll-behavior:smooth;scrollbar-width:none;padding:2px}
   .days::-webkit-scrollbar{display:none}
   .arr{flex:0 0 32px;height:32px;border-radius:50%;border:1.5px solid var(--line);background:#fffaf1;color:var(--moss);cursor:pointer;
@@ -88,7 +95,7 @@
   .t-line{display:block}
   .note{font-size:12px;color:var(--muted);margin-top:14px;line-height:1.5}
   /* ---------- weather ---------- */
-  .card.wx{margin-top:18px;display:flex;flex-wrap:wrap;gap:16px 32px;align-items:center}
+  .card.wx{margin-top:18px;padding:20px 22px;display:flex;flex-wrap:wrap;gap:16px 32px;align-items:center}
   .wx-now{display:flex;align-items:center;gap:12px}
   .wx-now .lbl{font-size:15px;color:var(--muted)}
   .wx-t{font-family:"Itim",cursive;font-size:46px;line-height:1}
@@ -106,72 +113,52 @@
 
 <section class="hero" id="hero">
   <!-- WebGL water scene (falls back to the plain picture) -->
-  <img id="fallback" src="img/beach.webp" alt="">
+  <img id="fallback" src="img/scene.webp" alt="">
   <canvas id="gl"></canvas>
   <!-- overlays drawn on top of the shader -->
-  <svg id="scene" viewBox="0 34 1376 700" preserveAspectRatio="xMidYMid slice" aria-label="Storybook beach scene; the water moves with the tide">
-    <defs>
-      <filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="8"/></filter>
-    </defs>
-    <g id="stars" opacity="0"></g>
-    <circle id="moonGlow" cx="432" cy="158" r="70" fill="#fff1cf" opacity="0" filter="url(#glow)"/>
-    <g id="lights">
-      <circle cx="912" cy="296" r="5" fill="#ffe7a3" filter="url(#glow)" id="lighthouse"/>
-      <circle cx="193" cy="352" r="3" fill="#ffd98a" filter="url(#glow)"/>
-      <circle cx="266" cy="350" r="3" fill="#ffd98a" filter="url(#glow)"/>
-      <circle cx="631" cy="352" r="3" fill="#ffd98a" filter="url(#glow)"/>
-      <circle cx="671" cy="352" r="3" fill="#ffd98a" filter="url(#glow)"/>
-    </g>
-    <g id="gull">
-      <g stroke="#3b3a3a" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
-        <path id="wingL" fill="#f2f2ee"/>
-        <path id="wingR" fill="#e6e6e0"/>
-        <path d="M-14 2 C -6 -5 8 -5 16 0 C 10 6 -6 7 -14 2 Z" fill="#fbfbf8"/>
-        <path d="M16 0 l8 1.5 l-8 2.5" fill="#e9a23b" stroke-width="1.6"/>
-        <path d="M-14 2 l-8 -2 l1 6 z" fill="#d9d9d2" stroke-width="1.6"/>
-      </g>
-    </g>
-  </svg>
-  <div class="tools">
-    <div class="lang"><button data-lang="en">EN</button><button data-lang="vi">VI</button></div>
+  <div class="stage" id="stage">
+    <div id="lights">
+      <i class="glow" id="lighthouse" style="left:912px;top:262px"></i>
+      <i class="glow" style="left:193px;top:318px"></i><i class="glow" style="left:266px;top:316px"></i>
+      <i class="glow" style="left:631px;top:318px"></i><i class="glow" style="left:671px;top:318px"></i>
+    </div>
+    <img id="crab" src="img/layers/crab.webp" alt="">
+    <div id="gull"><img id="gullWings" src="img/layers/gull-fly.webp" alt=""></div>
   </div>
   <div class="hero-title">
     <h1 data-i="title">Vũng Tàu Tides</h1>
     <p id="clock">—</p>
   </div>
-</section>
-<script src="img/beach-data.js"></script>
-
-<main class="wrap">
-  <div class="card">
-    <div class="now">
-      <div class="metrics">
-        <div class="metric">
-          <span class="mi"><svg width="54" height="54" viewBox="0 0 48 52" aria-hidden="true" stroke="#4a3e33" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+  <div class="metrics">
+    <div class="metric" id="miniLvl">
+      <span class="lbl" id="levelLbl">Water level</span>
+      <span class="mi"><svg width="54" height="54" viewBox="0 0 48 52" aria-hidden="true" stroke="#4a3e33" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M6 24c4-5 8-5 12 0s8 5 12 0s8-5 12 0v16a6 6 0 0 1-6 6H12a6 6 0 0 1-6-6z" fill="#a9d0de"/>
             <path d="M11 34c3-3 6-3 9 0s6 3 9 0s6-3 8 0" fill="none" stroke="#fbf6ec"/>
             <path id="lvlArrow" d="M24 4v12M19 11l5 5l5-5" fill="none"/>
           </svg></span>
-          <div><div class="lbl" id="levelLbl">Water level</div>
-          <div class="val" id="levelVal">— m</div></div>
-        </div>
-        <button class="metric wxm" id="miniWx" style="display:none">
-          <span class="mi" id="wxIco"></span>
-          <div><div class="lbl" id="wxLbl">Weather</div>
-          <div class="val" id="wxVal">—</div></div>
-        </button>
-      </div>
-      <span class="chip" id="trend">—</span>
-      <div class="next" id="next">—</div>
-      <span class="src" id="source"></span>
+      <span class="val" id="levelVal">— m</span>
     </div>
+    <button class="metric" id="miniWx" style="display:none">
+      <span class="lbl" id="wxLbl">Weather</span>
+      <span class="mi" id="wxIco"></span>
+      <span class="val" id="wxVal">—</span>
+    </button>
+  </div>
+</section>
+<script>
+// opened as a plain file, the browser blocks pictures for WebGL: use the copy stored as text
+if (location.protocol === 'file:') document.write('<script src="img/scene-data.js"><\/script>');
+</script>
 
+<main class="wrap">
+  <div class="card">
     <div class="days-wrap">
       <button class="arr" id="dPrev" aria-label="Previous days"><svg viewBox="0 0 14 14"><path d="M10 1L3 7l7 6z" fill="currentColor"/></svg></button>
       <div class="days" id="days"></div>
       <button class="arr" id="dNext" aria-label="Next days"><svg viewBox="0 0 14 14"><path d="M4 1l7 6-7 6z" fill="currentColor"/></svg></button>
     </div>
-    <svg id="chart" viewBox="0 0 900 360"></svg>
+    <svg id="chart"></svg>
   </div>
 
   <div class="card wx" id="wx" style="display:none"></div>
@@ -182,6 +169,7 @@
     <tbody id="tbody"></tbody>
   </table>
   <p class="note" data-i="note"></p>
+  <p class="src" id="source"></p>
 </main>
 
 <script>
@@ -322,7 +310,7 @@ const I18N = {
         compass:['B','ĐB','Đ','ĐN','N','TN','T','TB'],
         note:'Dữ liệu thủy triều và thời tiết: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0), Vũng Tàu. Độ cao tính bằng mét, quy về số 0 hải đồ (ước tính); giờ Việt Nam (UTC+7). Khi không có Internet, trang dùng ước tính riêng. Không dùng cho hàng hải.' }
 };
-let LANG = localStorage.getItem('vt-lang') || ((navigator.language||'').startsWith('vi') ? 'vi' : 'en');
+const LANG = new URLSearchParams(location.search).get('lang')==='vi' ? 'vi' : 'en';
 const LG = () => I18N[LANG];
 const T = (key, vars={}) => LG()[key].replace(/\{(\w+)\}/g, (_,k)=>vars[k]);
 const dateLbl = ms => { const d=VN(ms); return `${d.getUTCDate()} ${LG().months[d.getUTCMonth()]}`; };
@@ -333,7 +321,8 @@ const m1 = v => v.toFixed(1)+' m';
    3. CHART (like screenshot 2)
    ========================================================= */
 const chart = document.getElementById('chart');
-const W=900,H=360, L=56,R=20,TOP=46,BOT=40, YMAX=5;
+let W=900,H=240;                  // real size in px, set by drawChart()
+const L=46,R=20,TOP=42,BOT=30, YMAX=5;
 let selDay = dayStart(Date.now());
 let scrub = null;   // ms while user drags
 
@@ -346,6 +335,8 @@ const svgEl = (tag,attrs,parent=chart) => {
 };
 
 function drawChart(){
+  W = Math.round(chart.getBoundingClientRect().width) || 900; H = W<640 ? 220 : innerHeight<860 ? 210 : 280;
+  chart.setAttribute('viewBox', `0 0 ${W} ${H}`);
   chart.innerHTML='';
   const d0 = selDay, d1 = d0+86400000, now = Date.now();
   const cursor = scrub ?? (now>=d0 && now<d1 ? now : null);
@@ -363,11 +354,11 @@ function drawChart(){
   if (fut.length>1)  svgEl('path',{d:pathOf(fut),fill:'none',stroke:'var(--blue-soft)','stroke-width':3.5,'stroke-linecap':'round'});
 
   // x labels: 00:00, 06:00, 12:00, 18:00 + extremes
-  for (const hh of [0,6,12,18]) svgEl('text',{x:X(d0+hh*3600000,d0),y:H-12,'text-anchor':hh?'middle':'start'}).textContent=pad(hh)+':00';
+  for (const hh of [0,6,12,18]) svgEl('text',{x:X(d0+hh*3600000,d0),y:H-8,'text-anchor':'middle'}).textContent=pad(hh)+':00';
   for (const e of extremes(d0,d1)){
     const x=X(e.t,d0), y=Y(e.h);
     svgEl('circle',{cx:x,cy:y,r:3.5,fill:e.high?'var(--blue)':'#fff',stroke:'var(--blue)','stroke-width':2});
-    svgEl('text',{x, y: e.high? y-12 : y+22,'text-anchor':'middle',class:'ext'}).textContent = hm(e.t);
+    svgEl('text',{x, y: e.high || y+22>H-BOT+2 ? y-12 : y+22,'text-anchor':'middle',class:'ext'}).textContent = hm(e.t);
   }
   if (cursor){
     const x=X(cursor,d0), v=tideAt(cursor);
@@ -412,7 +403,7 @@ function updateArrows(){
 document.getElementById('dPrev').onclick = () => document.getElementById('days').scrollBy({left:-220});
 document.getElementById('dNext').onclick = () => document.getElementById('days').scrollBy({left: 220});
 document.getElementById('days').addEventListener('scroll', updateArrows);
-addEventListener('resize', updateArrows);
+addEventListener('resize', () => { updateArrows(); drawChart(); });
 
 /* =========================================================
    3b. WEATHER (Open-Meteo forecast, free, no key)
@@ -569,58 +560,86 @@ function drawStatus(){
   document.getElementById('levelVal').textContent = m1(v);
   document.getElementById('levelLbl').textContent = scrub ? T('levelAt',{t:hm(t)}) : T('levelNow');
   const rising = tideAt(t+10*60000) > v;
-  const tr=document.getElementById('trend');
-  tr.textContent = rising ? T('rising') : T('falling');
-  tr.className = 'chip'+(rising?'':' fall');
+  document.getElementById('miniLvl').title = rising ? T('rising') : T('falling');
   document.getElementById('lvlArrow').setAttribute('d', rising ? 'M24 16V4M19 9l5-5l5 5' : 'M24 4v12M19 11l5 5l5-5');
-  const nx = extremes(t, t+30*3600000)[0];
-  if (nx){
-    const mins=Math.round((nx.t-t)/60000);
-    document.getElementById('next').innerHTML =
-      T('next',{k:nx.high?T('high'):T('low'), t:hm(nx.t), h:m1(nx.h), hh:Math.floor(mins/60), mm:mins%60});
-  }
   const d=VN(now);
   document.getElementById('clock').textContent =
     `${wdLbl(now)}, ${dateLbl(now)} · ${hm(now)}`;
 }
 
 /* =========================================================
-   6. SCENE — WebGL water shader over the painting
-   The painting (img/beach.webp) shows low tide (~1.2 m).
-   The shader moves the painted sea, draws new water over the
-   sand when the tide is higher, foam, wet sand and sparkles.
+   6. SCENE — WebGL
+   Pictures: img/layers/beach-sky.webp (sky + empty sand; no sea, sun or moon),
+   sun.webp, moon.webp, front.webp (what hides the sun: clouds, boats, hills) and
+   rocks-trunk.webp (rocks, palm trunk, standing gull) on top.
+   palm-leaves.webp holds every palm leaf as its own piece.
+   The whole sea is drawn by code, no sea art is shown.
+   The beach is seen in perspective: the water edge is a line
+   that runs to the point VP on the horizon.
    ========================================================= */
 const $ = id => document.getElementById(id);
-const SHORE = [[-10,608],[0,607],[100,591],[200,567],[300,548],[400,512],[500,497],[600,475],
-               [700,458],[800,449],[900,439],[1000,425],[1100,396],[1200,386],[1260,370],[1390,360]];
-const ART_LEVEL = 1.2;     // tide height (m) the painting shows
-const PX_PER_M  = 42;      // how far the water climbs the beach per metre (front of the beach)
-// where water may go (everything except the rocks), same shape as before
-const WATER_AREA = 'M0 340 H1376 V330 L1265 360 L1180 420 L1100 455 L960 478 L890 515 L740 560 L690 600 L660 768 H0 Z';
+const HOR = 359, VPX = 1330;          // horizon (y) and the far end of the beach (x), picture px
+// how far the water comes for each tide height (m); near high tide it floods the flat sand around the rocks
+const REACH = [[0.5,231],[2.5,330],[3.2,430],[3.5,640],[3.8,1150],[4.3,1300]];
+function frontAt(level){
+  const L = Math.max(0.5, Math.min(4.3, level));
+  const i = Math.max(1, REACH.findIndex(r => r[0] >= L)), [a,A] = REACH[i-1], [b,B] = REACH[i];
+  return A + (B-A)*(L-a)/(b-a);
+}
+// y of the water edge at x (same formula as edgeBase() in the shader)
+function edgeAt(x, front){
+  const a = front*(VPX-x)/VPX, b = 292 + 130*Math.pow(Math.max(0, 1-x/620), 1.3);
+  const h = Math.max(0, Math.min(1, 0.5 + 0.5*(b-a)/50));
+  return HOR + b + (a-b)*h - 50*h*(1-h);
+}
+
+// shared by the sea and by the splash drops, so both follow the same waves
+const SEA_LIB = `const vec2 IMG = vec2(1376.0, 768.0);
+const float HOR = 359.0, VPX = 1330.0;
+const vec2 DIR = vec2(0.88, 0.48);      // the way the tide and the waves travel: down and to the right
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x), mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x), f.y); }
+// water edge (px below the horizon): a line to VP, but never lower than the sand in front of the rocks
+float edgeBase(float x){
+  float a = uFront*(VPX - x)/VPX, b = 292.0 + 130.0*pow(max(0.0, 1.0 - x/620.0), 1.3);
+  float h = clamp(0.5 + 0.5*(b - a)/50.0, 0.0, 1.0);
+  return mix(b, a, h) - 50.0*h*(1.0 - h);
+}
+float wavePhase(float w, float M){
+  return (w - 1.0)/0.36 + uTime*0.17 + (noise(vec2(M*1.5, 3.0)) - 0.5)*1.0 + (noise(vec2(M*6.0, 8.0)) - 0.5)*0.34
+       + (noise(vec2(M*17.0, 5.0)) - 0.5)*0.16;
+}
+// stays the same when you walk along DIR, so everything drawn with it travels along DIR
+float along(vec2 p){ return -log(max(1.0 - (p.x*DIR.y - p.y*DIR.x + 560.0)/900.0, 0.05)); }
+// how big wave number id is at this place: 0 = flat, 1 = big
+float waveSize(float M, float id){ return pow(smoothstep(0.50 - 0.15*uWind, 0.82, noise(vec2(M*3.4 + id*5.3, id*1.7))), 0.7); }
+// the wave that hits the small stone: x = seconds since the hit, y = number of the wave, z = how strong (0 = no water there)
+vec3 hitStone(){
+  vec2 q = vec2(775.0, 535.0);
+  float ph = wavePhase(uWave*(VPX - q.x)/(VPX*(q.y - HOR)), along(q)) - 0.28;
+  float id = floor(ph);
+  // a little wave makes a little splash, a big wave makes a big one
+  float size = (waveSize(along(vec2(715.0, 575.0)), id) + waveSize(along(q), id) + waveSize(along(vec2(860.0, 508.0)), id))/3.0;
+  return vec3(fract(ph)/0.17, id, (0.09 + 1.05*size)*(0.85 + 0.15*hash(vec2(id, 7.0)) + 0.30*uWind)*smoothstep(-8.0, 45.0, HOR + edgeBase(q.x) - q.y + 14.0));
+}
+`;
 
 const VERT = `attribute vec2 a; varying vec2 vUv;
 void main(){ vUv = vec2(a.x*0.5+0.5, 0.5-a.y*0.5); gl_Position = vec4(a,0.0,1.0); }`;
 
 const FRAG = `precision highp float;
 varying vec2 vUv;
-uniform sampler2D uImg, uMask;
-uniform float uTime, uShift, uNight, uDay, uRising, uCloud, uRain, uWind, uFog, uFlash;
-uniform vec2 uShore[16];
-const vec2 IMG = vec2(1376.0, 768.0);
-const float HOR = 358.0;
+uniform sampler2D uImg, uRocks, uSun, uLeaves, uMoon, uFrontSky;
+uniform vec3 uSunPos, uMoonPos;       // x, y, radius in picture px
+uniform float uLow;                   // 1 = the sun is near the horizon
+uniform vec4 uMeteor;                 // falling star: x, y, brightness, direction
+uniform float uPalm;                  // a short, wide picture cuts the top off, so the palm comes down a little
+uniform vec2 uLight;                  // light path on the water: x, strength
+uniform float uTime, uFront, uWave, uNight, uDay, uRising, uCloud, uRain, uWind, uFog, uFlash;
+${SEA_LIB}const vec3 FOAM = vec3(0.985,0.975,0.95);
 
-float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
-float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
-  return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x), mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x), f.y); }
 float fbm(vec2 p){ float v=0.0, a=0.5; for(int i=0;i<4;i++){ v+=a*noise(p); p*=2.03; a*=0.5; } return v; }
-float shoreY(float x){
-  float y = uShore[0].y;
-  for(int i=0;i<15;i++){
-    vec2 a=uShore[i], b=uShore[i+1];
-    if (x>=a.x && x<=b.x) y = mix(a.y, b.y, (x-a.x)/(b.x-a.x));
-  }
-  return y;
-}
 float rainLayer(vec2 p, float w, float speed){
   vec2 q = vec2(p.x + p.y*(0.12+0.4*uWind), p.y);           // slanted by the wind
   float cx = floor(q.x/w);
@@ -632,54 +651,253 @@ float rainLayer(vec2 p, float w, float speed){
 }
 vec3 img(vec2 p){ return texture2D(uImg, clamp(p,vec2(0.0),IMG-1.0)/IMG).rgb; }
 
+float line(float d, float w){ return 1.0 - smoothstep(w, w+1.0, abs(d)); }
+
+// short horizontal pencil dashes that drift with the water
+float dashes(vec2 p, float dy, float rows, float amount, float seed){
+  float v = log(dy)*rows - uTime*0.16;
+  float id = floor(v);
+  float cell = exp((id + 0.5 + uTime*0.16)/rows)*1.5 + 24.0;       // cells grow towards the viewer
+  float u = (p.x - 688.0)/cell + hash(vec2(id, seed))*9.0 + uTime*0.035;
+  float c = floor(u), r = hash(vec2(c + seed, id*1.37));
+  float fx = fract(u) - 0.5, len = 0.22 + 0.24*hash(vec2(c, id + seed));
+  float bow = (fx*fx*4.0 - 0.4)*(r + 0.3)*(1.0 + dy*0.012) + (noise(vec2(p.x*0.05, id + c*3.0)) - 0.5)*(1.0 + dy*0.018);
+  float d = (fract(v) - 0.5 - (r - 0.5)*0.5)*dy/rows + bow;
+  return step(1.0 - amount, hash(vec2(id + seed, c*2.1))) * line(d, dy*0.0012) * smoothstep(len, len*0.55, abs(fx));
+}
+
+float seg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d*clamp(dot(p - a, d)/dot(d, d), 0.0, 1.0)); }
+const vec2 ATLAS = vec2(1024.0, 1279.0);
+// One palm leaf. It is a stiff branch: it swings around the top of the trunk (piv) and bends a little more near its tip.
+// box = place in the picture, at = place in palm-leaves.webp, len = length of the leaf; phase and speed differ for every leaf.
+void addLeaf(inout vec3 col, vec2 p, vec2 piv, vec4 box, vec2 at, float len, float phase, float speed){
+  vec2 d = p - piv;
+  float r = length(d);
+  if (r > len + 2.0) return;
+  float k = r/len, t = uTime*speed;
+  vec2 dir = normalize(box.xy + 0.5*box.zw - piv);
+  float gust = noise(vec2(uTime*0.16 - piv.x*0.002, 4.0));                     // the wind gets stronger and weaker
+  float swing = sin(t*1.35 + phase - 0.7*k) + 0.35*sin(t*2.9 + phase*1.7 - 1.6*k);
+  float a = swing*(0.009 + 0.017*uWind)*(0.55 + 0.9*gust);
+  a -= dir.y*uWind*(0.015 + 0.075*gust);                                       // hanging leaves are pushed away from the sea
+  a += 0.0022*uWind*sin(t*6.0 + r*0.07 + phase)*k;                             // small shake at the tip
+  a *= 0.25 + 0.75*k;
+  float c = cos(a), n = sin(a);
+  vec2 q = (piv + vec2(c*d.x + n*d.y, -n*d.x + c*d.y) - box.xy)/box.zw;
+  if (piv.x > 1376.0 && q.x > 1.0) q.x = 2.0 - q.x;                            // the picture ends here
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return;
+  vec4 leaf = texture2D(uLeaves, (at + q*box.zw*2.0)/ATLAS);
+  col = col*(1.0 - leaf.a) + leaf.rgb;
+}
+const float TRUNK = 322.0;               // above this line the picture holds the palm trunk, below it the rocks
+void palm(inout vec3 c, vec2 p){                                               // from back to front
+  addLeaf(c, p, vec2(1396.0,4.0), vec4(1245.5,44.0,93.5,92.5), vec2(551.0,969.0), 181.8, 3.00, 1.12);
+  addLeaf(c, p, vec2(1396.0,4.0), vec4(1327.5,51.5,48.5,218.0), vec2(658.0,4.0), 266.4, 0.40, 1.07);
+  addLeaf(c, p, vec2(1396.0,4.0), vec4(1258.0,0.0,118.0,68.0), vec2(746.0,969.0), 151.9, 1.20, 1.04);
+  addLeaf(c, p, vec2(1396.0,4.0), vec4(1262.0,0.0,114.0,255.5), vec2(203.0,4.0), 258.5, 4.60, 0.92);
+  addLeaf(c, p, vec2(1102.0,24.0), vec4(1079.5,0.0,203.0,53.5), vec2(4.0,1168.0), 180.4, 3.60, 1.10);
+  addLeaf(c, p, vec2(1102.0,24.0), vec4(844.0,0.0,269.5,95.5), vec2(4.0,969.0), 267.6, 0.00, 1.06);
+  addLeaf(c, p, vec2(1102.0,24.0), vec4(980.5,14.0,127.5,203.5), vec2(763.0,4.0), 226.5, 4.10, 1.13);
+  addLeaf(c, p, vec2(1102.0,24.0), vec4(1102.0,39.0,105.5,225.5), vec2(439.0,4.0), 245.2, 5.30, 1.09);
+  addLeaf(c, p, vec2(1102.0,24.0), vec4(884.0,12.5,226.5,200.5), vec2(4.0,560.0), 287.4, 1.90, 0.94);
+  addLeaf(c, p, vec2(1102.0,24.0), vec4(1095.0,12.0,196.5,149.5), vec2(465.0,560.0), 233.4, 0.90, 0.97);
+  addLeaf(c, p, vec2(1102.0,24.0), vec4(1030.0,22.5,95.5,274.0), vec2(4.0,4.0), 272.8, 2.80, 0.88);
+}
+
+// foam like lace: 1 on the threads between round holes
+float lace(vec2 q, float w){
+  vec2 i = floor(q), f = fract(q); float a = 9.0, b = 9.0;
+  for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++){
+    vec2 g = vec2(float(x), float(y)); float h = hash(i + g);
+    vec2 o = 0.5 + 0.38*sin(uTime*0.5 + 6.283*vec2(h, fract(h*57.3)));
+    float d = length(g + o - f);
+    if (d < a){ b = a; a = d; } else if (d < b) b = d;
+  }
+  return 1.0 - smoothstep(w*0.45, w, b - a);
+}
+
+// the whole sea; e = px between this point and the water edge, pe = size (perspective) at the edge
+vec3 seaColor(vec2 p, float dy, float e, float M, float rx, float pe){
+  float t = uTime;
+  // watercolour base: lilac far away, blue, then turquoise near the beach
+  vec3 c = mix(vec3(0.63,0.65,0.74), vec3(0.67,0.74,0.79), smoothstep(0.0, 55.0, dy));
+  c = mix(c, vec3(0.65,0.79,0.81), smoothstep(40.0, 150.0, dy));
+  c = mix(c, vec3(0.60,0.79,0.80), smoothstep(150.0, 330.0, dy));
+  float g = 300.0/(dy + 12.0);
+  c *= 0.92 + 0.16*fbm(vec2((p.x - 688.0)*g*0.006 + t*0.03, g*2.2 + t*0.05));
+  c += (noise(vec2(p.x*0.03 + t*0.25, p.y*0.16)) - 0.5)*0.030;       // soft paint spots
+  float sw = uWave*rx/(VPX*dy)/0.12 + t*0.55 + fbm(vec2(M*4.0, dy*0.02 + t*0.06))*3.5;   // small swell between the waves
+  c *= 1.0 + 0.055*sin(sw*3.14159)*smoothstep(8.0, 60.0, dy);
+  // sunlight / moonlight on the water
+  float pathW = 44.0 + dy*0.42;
+  float path = exp(-pow((p.x - uLight.x)/pathW, 2.0))*smoothstep(230.0, 10.0, dy)*uLight.y;
+  float glint = smoothstep(0.40, 0.62, noise(vec2(p.x*0.022*(1.0 + 12.0/(dy + 6.0)) + t*0.1, log(dy + 4.0)*17.0 - t*0.45)));
+  vec3 lightCol = mix(mix(vec3(1.0,0.90,0.74), vec3(1.0,0.72,0.52), uLow), vec3(1.0,0.95,0.86), uNight);
+  c = mix(c, lightCol, min(path*(0.18 + 0.62*glint), 0.92)*(1.0 - 0.8*uCloud));
+  c = mix(c, vec3(0.80,0.60,0.70)*(0.35 + 0.85*dot(c, vec3(0.33))), uLow*(1.0 - uNight)*(0.30 + 0.22*smoothstep(260.0, 0.0, dy)));          // the sea takes the sunset colour
+  // small pencil dashes
+  float far = smoothstep(3.0, 14.0, dy);
+  c = mix(c, FOAM, dashes(p, dy, 7.0, 0.34, 3.0)*0.50*far);
+
+  // rows of waves, parallel to the beach; each wave keeps its place on the DIR line while it comes in
+  float w = uWave*rx/(VPX*dy);                                       // 1 = water edge, bigger = further out
+  float ph = wavePhase(w, M);
+  float id = floor(ph), gap = 0.36*dy/w;                              // gap = px between two waves
+  float y = -(fract(ph) - 0.5)*gap;                                   // px below the crest
+  float th = waveSize(M, id)*min(gap*0.17, 14.0)*(1.0 + 0.5*uWind);
+  th *= smoothstep(24.0*pe, 100.0*pe, e)*smoothstep(0.62, 1.0, w)*smoothstep(9.0, 4.0, w);
+  float big = smoothstep(4.0, 10.0, th);
+  float top = -th*(0.60 + 0.80*noise(vec2(M*26.0, id)));
+  float puff = abs(sin(M*55.0 + 3.0*noise(vec2(M*12.0, id)) + t*0.15));          // round puffs of foam
+  float bot = th*(0.10 + 0.65*big*puff + 0.6*(noise(vec2(M*18.0, id + 4.0)) - 0.4));
+  float on = smoothstep(0.3, 1.1, th);
+  float s = y/max(th, 0.5);                                            // place on the wave: 0 = top, 3 = foot
+  // light shines through the thin top of the wave, the foot is darker
+  float glow = smoothstep(-0.9, 0.2, s)*smoothstep(2.0, 0.5, s)*on;
+  c = mix(c, mix(vec3(0.60,0.88,0.84), vec3(1.0,0.82,0.68), 0.45*uLow*(1.0 - uNight)), glow*0.55*big);
+  float face = smoothstep(0.7, 1.5, s)*smoothstep(3.6, 1.7, s)*on;
+  c = mix(c, vec3(0.38,0.60,0.68), face*0.42);
+  // lacy foam: hangs down the front and stays on the water behind the wave
+  vec2 lq = vec2(M*30.0 + id*7.0, y/max(6.0, dy*0.055));
+  float near = smoothstep(60.0, 170.0, dy);
+  float ln = near > 0.01 ? lace(lq + vec2(0.0, t*0.05), 0.30) : 0.0;
+  float drip = smoothstep(2.9, 0.5, s)*step(0.0, s);
+  float trail = smoothstep(-gap*0.50, -th, y)*step(y, top)*smoothstep(0.35, 0.65, noise(vec2(M*9.0, id + 2.0)));
+  c = mix(c, FOAM, ln*near*on*big*(drip*0.75 + trail*0.62));
+  // the white top with a soft blue shadow behind it and under it (no ink lines)
+  c = mix(c, vec3(0.50,0.68,0.75), smoothstep(top - th*1.1 - 3.0, top, y)*step(y, top + 1.0)*big*0.30);
+  float cap = smoothstep(top - 0.6, top + 0.6, y)*smoothstep(bot + 0.6, bot - 0.6, y)*on;
+  vec3 foamCol = mix(FOAM, vec3(0.80,0.85,0.92), smoothstep(0.35, 1.0, (y - top)/max(bot - top, 1.0))*0.65*big);
+  foamCol = mix(foamCol, vec3(0.72,0.83,0.88), big*0.55*smoothstep(0.62, 0.74, noise(vec2(M*70.0, y*0.22 + id))));   // small holes
+  c = mix(c, foamCol, cap*0.95);
+
+  // shallow water: clear, the sand and moving light lines shine through
+  float sc = max(pe, 0.14);
+  vec2 bend = vec2(noise(p*0.05 + t*0.5), noise(p*0.05 + 9.0 - t*0.45)) - 0.5;
+  vec2 sq = p + bend*9.0*pe;
+  vec3 sand = max(img(sq), max(img(sq + vec2(3.0, 7.0)), img(sq - vec2(3.0, 7.0))))*vec3(0.84,0.94,0.95);   // the lightest of three: hides the pencil marks on the sand
+  float shallow = smoothstep(120.0*pe, 0.0, e);
+  c = mix(c, mix(sand, vec3(0.66,0.88,0.85), 0.25), shallow*shallow*0.72);
+  float calm = smoothstep(1170.0, 1060.0, p.x);
+  if (shallow > 0.0 && calm > 0.0){
+    vec2 eq = vec2(M*22.0, e/(26.0*sc));
+    c += vec3(0.10,0.10,0.07)*lace(eq*0.9 + vec2(t*0.06, 7.0), 0.22)*shallow*calm;
+    // lace of foam that gets thinner away from the beach
+    float patch_ = smoothstep(0.30, 0.66, noise(vec2(M*8.0 + t*0.04, e/(60.0*sc) - t*0.08)));   // foam comes in patches, with clear water between
+    float w1 = mix(0.05, 0.34, smoothstep(85.0*pe, 6.0*pe, e));
+    vec2 warp = vec2(noise(eq*1.3 + 4.0), noise(eq*1.3 + 11.0))*0.9;
+    c = mix(c, FOAM, lace(eq*1.35 + warp + vec2(0.0, -t*0.10), w1)*smoothstep(88.0*pe, 40.0*pe, e)*calm*(0.12 + 0.68*patch_));
+  }
+  // foam on the edge: round puffs, a second thin line behind
+  float fp = abs(sin(M*38.0 + 2.5*noise(vec2(M*9.0, 2.0)) + t*0.12));
+  float fw = (5.0 + 8.0*fp + 6.0*noise(vec2(M*30.0, t*0.18)))*max(pe, 0.12);
+  vec3 ec = mix(FOAM, vec3(0.84,0.88,0.93), smoothstep(fw*0.45, fw, e)*0.55);
+  c = mix(c, ec, smoothstep(fw + 1.0, fw - 0.6, e)*0.96);
+  float e2 = (46.0 + 14.0*sin(t*0.42 - M*2.0 + 2.2) + 16.0*(noise(vec2(M*8.0, 21.0)) - 0.5))*pe;
+  c = mix(c, FOAM, line(e - e2, 1.1*pe)*0.55*smoothstep(0.15, 0.4, pe)*smoothstep(0.25, 0.5, noise(vec2(M*13.0, 4.0))));
+  // sparkles far out
+  if (dy < 170.0){
+    float sp = noise(vec2(p.x*0.22, dy*1.4) + vec2(t*0.6, 0.0));
+    c += smoothstep(0.87, 0.96, sp)*(0.5 + 0.5*sin(t*2.4 + p.x*0.7))*0.45*(1.0 - dy/170.0)*(1.0 - uCloud);
+  }
+  return c;
+}
+
 void main(){
   vec2 p = vec2(vUv.x*IMG.x, 34.0 + vUv.y*700.0);
+  vec3 splashHit = p.x > 620.0 && p.x < 960.0 && p.y > 385.0 ? hitStone() : vec3(9.0, 0.0, 0.0);
   vec3 col = img(p);
-  float m = texture2D(uMask, p/IMG).r;
-  float x = p.x, t = uTime;
-  float persp = 1.0 - 0.55*x/IMG.x;
-  float sy = shoreY(x);
-  // waves run up the beach and back (swash)
-  float swash = (0.5+0.5*sin(t*0.7 + x*0.004)) * 11.0*persp*(1.0+0.8*uWind) + (noise(vec2(x*0.02, t*0.4))-0.5)*4.0;
-  float ny = sy + uShift*persp + swash;          // current water edge
-  float dy = p.y - HOR;                           // depth below horizon (bigger = closer)
-
-  if (dy > 1.0 && p.y < ny && m > 0.5){
-    float k = clamp(dy/300.0, 0.04, 1.2);          // perspective scale
-    float dist = 300.0/(dy+15.0);                  // "distance" to the viewer
-    // gentle distortion of the painted water
-    vec2 off = vec2(fbm(vec2(x*0.008/k, dist*3.0 - t*0.5)) - 0.5,
-                    fbm(vec2(x*0.011/k + 7.0, dist*3.0 - t*0.45)) - 0.5) * vec2(9.0, 4.0) * k * (1.0+1.6*uWind);
-    if (p.y < sy - 2.0){
-      col = img(vec2(p.x + off.x, min(p.y + off.y, sy - 4.0)));
-    } else {                                       // new water over the sand
-      vec3 sand = img(p + off*1.6);
-      float d = clamp((ny - p.y)/55.0, 0.0, 1.0);
-      vec3 sea = vec3(0.67, 0.80, 0.81);
-      col = mix(sand*vec3(0.86,0.95,1.0), sea, 0.40 + 0.42*d);
-      col += (noise(vec2(x*0.02, p.y*0.9)) - 0.5)*0.05;       // pencil streaks
+  if (p.y < HOR + 2.0){                           // sun and moon move behind the clouds, boats and hills
+    float front = texture2D(uFrontSky, vec2(p.x/1376.0, min(p.y, 356.0)/358.0)).r;
+    float up = (1.0 - uNight)*(1.0 - 0.75*uCloud);
+    float sd = length(p - uSunPos.xy);
+    vec3 warm = mix(vec3(1.0,0.90,0.68), vec3(1.0,0.66,0.42), uLow);
+    float horizon = smoothstep(120.0, 359.0, p.y);
+    col = mix(col, col*vec3(1.06,0.86,0.78), uLow*horizon*up*0.75);                       // pink-orange sky at sunrise and sunset
+    float halo = 0.55*exp(-max(sd - uSunPos.z, 0.0)/34.0) + 0.30*exp(-sd/(150.0 + 120.0*uLow));
+    col = mix(col, warm, halo*up*(1.0 - 0.65*front));
+    vec2 q = (p - uSunPos.xy)/(uSunPos.z*1.0567)*0.5 + 0.5;
+    if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0){
+      vec4 s = texture2D(uSun, q)*(1.0 - 0.92*front)*(1.0 - 0.70*uCloud);
+      col = col*(1.0 - s.a) + s.rgb*mix(vec3(1.02), vec3(1.0,0.80,0.64), uLow);
     }
-    // rows of waves moving towards the viewer
-    float phase = dist*7.0 + t*0.9 + fbm(vec2(x*0.004, dist))*3.0;
-    float crest = smoothstep(0.90-0.10*uWind, 1.0, sin(phase)) * smoothstep(5.0, 60.0, dy);
-    col = mix(col, vec3(0.97), 0.28*crest);
-    // foam at the edge + lacy foam behind it
-    float e = ny - p.y;
-    float foam = smoothstep(16.0, 2.0, e) * (0.55 + 0.45*fbm(vec2(x*0.05 - t*0.4, p.y*0.2)));
-    float lace = smoothstep(48.0, 8.0, e) * smoothstep(0.60, 0.70, fbm(vec2(x*0.06 + t*0.15, p.y*0.25)));
-    col = mix(col, vec3(0.98,0.98,0.96), clamp(foam*0.9 + lace*0.6, 0.0, 1.0));
-    col = mix(col, vec3(0.30,0.30,0.36), smoothstep(1.6, 0.0, abs(e-1.0))*0.4);   // ink line
-    // sparkles far out
-    if (dy < 170.0){
-      float sp = noise(vec2(x*0.22, dy*1.4) + vec2(t*0.6, 0.0));
-      col += smoothstep(0.86, 0.96, sp) * (0.5+0.5*sin(t*3.0 + x*0.7)) * 0.55 * (1.0 - dy/170.0) * (1.0-uCloud);
+    float mo = smoothstep(0.35, 0.95, uNight)*(1.0 - 0.75*uCloud);
+    float md = length(p - uMoonPos.xy);
+    col += vec3(0.55,0.50,0.46)*exp(-max(md - 50.0, 0.0)/48.0)*0.55*mo*(1.0 - 0.6*front);
+    // stars and the falling star are far away: behind the moon, clouds, hills and the palm
+    float clear = smoothstep(0.25, 0.9, uNight)*(1.0 - uCloud)*(1.0 - front)*smoothstep(345.0, 250.0, p.y);
+    if (clear > 0.0){
+      vec2 cell = floor(p/44.0); float h = hash(cell + 3.0);
+      if (h > 0.56){
+        vec2 sp = (cell + 0.15 + 0.7*vec2(hash(cell + 11.0), hash(cell + 27.0)))*44.0;
+        float size = 0.55 + 1.25*pow(hash(cell + 41.0), 2.5);
+        float tw = 0.72 + 0.28*sin(uTime*(0.8 + 1.8*h) + h*60.0);                              // twinkle
+        float sd2 = length(p - sp);
+        float star = smoothstep(size + 0.75, size - 0.45, sd2) + 0.22*exp(-sd2/(size*2.2))*step(1.1, size);
+        col += vec3(2.0,1.85,1.35)*0.85*star*tw*clear*smoothstep(uMoonPos.z - 2.0, uMoonPos.z + 8.0, md);
+      }
+      if (uMeteor.z > 0.0){
+        vec2 d = p - uMeteor.xy, u = vec2(cos(uMeteor.w), sin(uMeteor.w));
+        float back = -dot(d, u), side = abs(d.x*u.y - d.y*u.x), tail = clamp(back/150.0, 0.0, 1.0);
+        float streak = step(0.0, back)*pow(1.0 - tail, 1.7)*smoothstep(1.9*(1.0 - tail) + 0.8, 0.0, side);
+        float head = exp(-length(d)/2.6) + 0.30*exp(-length(d)/9.0);
+        col += vec3(2.1,1.9,1.5)*(streak + head)*uMeteor.z*clear;
+      }
     }
-  } else if (m > 0.5 && p.y >= ny && p.y > sy - 4.0){
-    // wet sand left behind (wider when the tide is falling)
-    float wetW = mix(30.0, 9.0, uRising);
-    float w = 1.0 - smoothstep(0.0, wetW, p.y - ny);
-    col *= 1.0 - 0.14*w;
+    q = (p - uMoonPos.xy)/(uMoonPos.z*1.0563)*0.5 + 0.5;
+    if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0){
+      vec4 s = texture2D(uMoon, q)*(1.0 - 0.85*front)*mo;
+      col = col*(1.0 - s.a) + s.rgb*vec3(1.95,1.80,1.36);                                  // bright, because the night colour comes later
+    }
   }
+  float t = uTime, dy = p.y - HOR;                // dy = px below the horizon (bigger = closer)
+  if (dy > 0.0 && p.x < VPX){
+    float rx = VPX - p.x;
+    float M = along(p);
+    float eb = edgeBase(p.x), pe = eb/300.0;      // pe = size at the water edge (perspective)
+    float run = 0.5 + 0.5*sin(t*0.42 - M*2.0);    // water runs up the sand and back
+    float edge = HOR + eb
+      + pe*(run*24.0*(1.0 + 0.6*uWind) + (noise(vec2(M*7.0, 1.0)) - 0.5)*26.0 + (noise(vec2(M*21.0, t*0.12)) - 0.5)*9.0);
+    float slope = edgeBase(p.x + 1.0) - eb;
+    float e = (edge - p.y)/sqrt(1.0 + slope*slope);
+    if (e > 0.0){
+      col = mix(col, seaColor(p, max(dy, 0.5), e, M, rx, pe), smoothstep(0.0, 1.5, dy));
+      if (p.x > 690.0 && p.y > 490.0){            // water around the rocks: soft shadow and moving foam
+        float near = smoothstep(490.0, 520.0, p.y);
+        float wob = noise(vec2(p.x*0.045, t*0.5))*7.0 + 2.5*sin(t*0.9 + p.x*0.03);
+        if (p.x < 960.0) wob += 8.0*splashHit.z*exp(-2.2*splashHit.x)*smoothstep(0.0, 0.25, splashHit.x);   // more foam after a splash
+        float sh = texture2D(uRocks, (p - vec2(3.0, 20.0))/IMG).a + texture2D(uRocks, (p - vec2(-4.0, 11.0))/IMG).a;
+        col *= 1.0 - vec3(0.17,0.13,0.10)*min(sh, 1.6)*near;
+        float ring = max(texture2D(uRocks, (p - vec2(0.0, 4.0 + wob))/IMG).a,
+                     max(texture2D(uRocks, (p - vec2(4.0 + 0.5*wob, 1.0))/IMG).a, texture2D(uRocks, (p + vec2(4.0 + 0.5*wob, -1.0))/IMG).a));
+        col = mix(col, FOAM, ring*near*0.85);
+      }
+    }
+    else {                                        // wet sand, wider when the tide goes out
+      float wet = 1.0 - smoothstep(0.0, mix(62.0, 30.0, uRising)*pe + 1.0, -e);
+      col *= 1.0 - vec3(0.20,0.17,0.13)*wet;
+      // wet sand is a soft mirror of the sky
+      vec3 mirror = img(vec2(p.x + 3.0*sin(p.y*0.6), HOR - 20.0 - dy*0.75));
+      float film = smoothstep(44.0*pe, 0.0, -e);
+      col = mix(col, mirror, film*(0.26 + 0.20*noise(vec2(p.x*0.02, p.y*0.30))));
+      // the last wave leaves thin foam on the sand, then it disappears
+      float back = smoothstep(0.1, 0.9, -cos(t*0.42 - M*2.0));
+      float reach = pe*24.0*(1.0 + 0.6*uWind)*(1.0 - run);
+      if (back > 0.0 && p.x < 1100.0) col = mix(col, FOAM, lace(vec2(M*36.0, e/(16.0*max(pe, 0.14)) + 3.0) + 0.8*noise(p*0.06), 0.20)*back*0.40*smoothstep(reach + 2.0, reach*0.4, -e));
+    }
+    col *= 1.0 - vec3(0.16,0.15,0.12)*smoothstep(-7.0*pe - 1.0, 0.0, e)*step(e, 0.0)*smoothstep(0.04, 0.25, pe);   // soft shadow of the water edge on the sand
+    if (e <= 0.0) col = mix(col, FOAM, smoothstep(-1.6, 0.0, e)*smoothstep(0.02, 0.12, pe));   // smooth foam edge, no steps
+  }
+  // rocks, palm and the standing gull are always in front of the water
+  vec4 rk;
+  if (p.x > 820.0 && p.y < 330.0 + uPalm){
+    vec2 pp = p - vec2(0.0, uPalm);
+    if (pp.y > 0.0) palm(col, pp);
+    if (pp.y > 0.0 && pp.y < TRUNK){ rk = texture2D(uRocks, pp/IMG); col = col*(1.0 - rk.a) + rk.rgb; }
+  }
+  if (p.y >= TRUNK){ rk = texture2D(uRocks, p/IMG); col = col*(1.0 - rk.a) + rk.rgb; }
+
+
   // weather: clouds, fog, rain, lightning
   float lum = dot(col, vec3(0.3,0.59,0.11));
   float sky = 1.0 - smoothstep(HOR-30.0, HOR+10.0, p.y);
@@ -692,72 +910,167 @@ void main(){
   col = mix(col, vec3(0.88,0.90,0.94), clamp(rn,0.0,1.0)*0.45*uRain);
   col += uFlash*0.45;
   // time of day
+  col = mix(col, col*vec3(1.05,0.92,0.86), uLow*(1.0 - uNight)*0.55);
   col = mix(col, col*vec3(0.33,0.40,0.62), uNight*0.8);
   col *= 1.0 + 0.06*uDay;
   gl_FragColor = vec4(col, 1.0);
 }`;
 
 const GL = { ok:false };
+/* Splash at the small stone: 1380 drops. Each one is thrown up, slowed down by the air and pulled back by gravity.
+   Number 0-979: 14 jets (drops of one jet fly one after another, so they look like a string of water that breaks),
+   980-1259: fine spray, 1260-1379: mist. */
+const DROPS = 1380;
+const DROP_VERT = `precision highp float;
+attribute float i;
+uniform float uTime, uFront, uWave, uWind, uPx;
+varying vec2 vPos, vVel; varying vec4 vLook;       // vLook: radius, length, alpha, 1 = behind the stone
+varying float vSize, vMist;
+${SEA_LIB}
+void main(){
+  gl_Position = vec4(3.0, 3.0, 0.0, 1.0); gl_PointSize = 1.0;                     // "not there"
+  vec3 hit = hitStone();
+  if (hit.x > 2.6 || hit.z < 0.03) return;
+  vec2 key = vec2(i*0.731 + 1.0, mod(hit.y, 97.0)*1.37);
+  float a = hash(key), b = hash(key + 11.3), c = hash(key + 23.9), d = hash(key + 37.1);
+  bool jetDrop = i < 980.0, mist = i >= 1260.0;
+  float j = mod(i, 14.0), ja = hash(vec2(j, hit.y + 2.0)), jb = hash(vec2(j + 20.0, hit.y));
+  float k = jetDrop ? (j + ja)/14.0 : a;                                           // place along the stone, left to right
+  vec2 o = vec2(mix(698.0, 900.0, k), 598.0 - 94.0*pow(sin(k*1.45), 0.85));
+  float shore = HOR + edgeBase(o.x) + 8.0, wet = smoothstep(-16.0, 12.0, shore - o.y)*hit.z;
+  o.y = min(o.y, shore);                                                           // it starts from the water, not from dry sand
+  wet *= 0.55 + 0.45*waveSize(along(o), hit.y);                                     // and it is bigger where the wave is bigger
+  if (wet < 0.02 || fract(a*7.31 + d*3.17) > 0.16 + 0.95*wet) return;               // fewer drops for a little wave
+  o += vec2(b - 0.5, c - 0.5)*vec2(jetDrop ? 7.0 : 18.0, 5.0);
+  float age = hit.x - 0.34*k - (jetDrop ? 0.12*jb + 0.22*b*b : mist ? 0.10*b : 0.28*b);
+  float life = mist ? 1.0 + 0.5*d : 2.0;
+  if (age < 0.0 || age > life) return;
+  float power = sqrt(min(wet, 1.25)), lean = mix(-0.75, 0.45, k);
+  vec2 v; float r, drag;
+  if (jetDrop){
+    float up = (105.0 + 135.0*ja*jb + 40.0*jb)*power, q = 0.16 + 0.92*pow(a, 1.15);  // q = how far this drop gets along its jet
+    v = vec2(lean + 0.7*(ja - 0.5), -1.0)*up*q + (vec2(c, d) - 0.5)*vec2(26.0, 16.0)*(0.4 + q);
+    r = mix(0.75, 2.9, pow(d, 4.0)) + 0.9*(1.0 - q)*c; drag = 0.55;
+  } else if (!mist){
+    v = vec2((lean + 1.7*(c - 0.5))*95.0, -(50.0 + 150.0*d*d))*power;
+    r = mix(0.45, 1.15, c*c); drag = 1.5;
+  } else {
+    v = vec2((lean + 0.9*(c - 0.5))*42.0, -(26.0 + 62.0*d))*power;
+    r = (7.0 + 12.0*c)*(0.6 + 0.9*age)*power; drag = 1.9;
+  }
+  v.x += 30.0*uWind*age;                                                           // the wind carries the drops to the beach
+  float g = mist ? 30.0 : 300.0, slow = exp(-drag*age);
+  vec2 pos = o + v*(1.0 - slow)/drag + vec2(0.0, 0.5*g*age*age);
+  vec2 vel = v*slow + vec2(0.0, g*age);
+  if (pos.y > o.y + 10.0) return;                                                  // back in the water
+  float speed = length(vel);
+  r = max(r*(0.62 + 0.38*min(wet, 1.0))*(mist ? 1.0 : 1.0 - 0.18*age), 0.55/uPx);
+  float len = mist ? 0.0 : min(speed*0.016, 5.0)*(0.5 + 0.5*r);                     // fast drops look longer
+  float alpha = mist ? 0.20*smoothstep(0.0, 0.14, age)*smoothstep(life, life*0.35, age)
+                     : (r < 1.0 ? 0.80 : 0.95)*smoothstep(o.y + 10.0, o.y - 2.0, pos.y)*smoothstep(0.0, 0.04, age);
+  vPos = pos; vVel = speed > 1.0 ? vel/speed : vec2(0.0, 1.0); vMist = mist ? 1.0 : 0.0;
+  vLook = vec4(r, len, alpha, b > 0.24 || mist ? 1.0 : 0.0);
+  vSize = 2.0*(r + len) + 3.0;
+  gl_PointSize = vSize*uPx;
+  gl_Position = vec4(pos.x/688.0 - 1.0, 1.0 - (pos.y - 34.0)/350.0, 0.0, 1.0);
+}`;
+const DROP_FRAG = `precision highp float;
+uniform sampler2D uRocks;
+uniform float uNight, uLow, uPx, uCloud;
+varying vec2 vPos, vVel; varying vec4 vLook; varying float vSize, vMist;
+void main(){
+  vec2 q = (gl_PointCoord - 0.5)*vSize;
+  float t = clamp(dot(q, vVel), -vLook.y, vLook.y), d = length(q - vVel*t);         // a drop stretched along its way
+  float r = vLook.x*(1.0 - 0.45*max(-t, 0.0)/max(vLook.y, 0.01)), soft = 0.6/uPx;     // thinner at the tail
+  float a = vMist > 0.5 ? pow(max(1.0 - d/r, 0.0), 1.6) : smoothstep(r + soft, r - soft, d);
+  float shade = vMist > 0.5 ? 0.25 : smoothstep(-0.3, 1.0, (q.x*0.5 + q.y)/max(r, 0.5))*smoothstep(0.9, 1.9, vLook.x) + 0.12;
+  vec3 c = mix(vec3(0.995,0.99,0.975), vec3(0.58,0.78,0.86), clamp(shade, 0.0, 1.0)*0.75);
+  if (vLook.w > 0.5) a *= 1.0 - texture2D(uRocks, (vPos + q)/vec2(1376.0, 768.0)).a;  // this one flies behind the stone
+  c = mix(c, c*vec3(1.05,0.92,0.86), uLow*(1.0 - uNight)*0.55);
+  c = mix(c, c*vec3(0.46,0.54,0.78), uNight*0.85)*(1.0 - 0.12*uCloud);
+  gl_FragColor = vec4(c, a*vLook.z);
+}`;
+
 function initGL(){
   const canvas = $('gl');
-  const gl = canvas.getContext('webgl', {antialias:false, premultipliedAlpha:false});
+  const gl = canvas.getContext('webgl', {antialias:false, premultipliedAlpha:false, powerPreference:'low-power'});
   if (!gl) return;
   const sh = (type, src) => { const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s);
     if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
-  const prog = gl.createProgram();
-  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT));
-  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG));
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  const link = (vert, frag) => { const pr = gl.createProgram();
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, vert)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, frag)); gl.bindAttribLocation(pr, 0, vert === VERT ? 'a' : 'i');
+    gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr)); return pr; };
+  const prog = link(VERT, FRAG);
   gl.useProgram(prog);
   const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
-  const loc = gl.getAttribLocation(prog,'a'); gl.enableVertexAttribArray(loc);
-  gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+  gl.enableVertexAttribArray(0);
   const U = n => gl.getUniformLocation(prog,n);
-  GL.u = {time:U('uTime'), shift:U('uShift'), night:U('uNight'), day:U('uDay'), rising:U('uRising'),
+  GL.u = {time:U('uTime'), front:U('uFront'), wave:U('uWave'), sunPos:U('uSunPos'), moonPos:U('uMoonPos'), low:U('uLow'), light:U('uLight'), palm:U('uPalm'), meteor:U('uMeteor'), night:U('uNight'), day:U('uDay'), rising:U('uRising'),
          cloud:U('uCloud'), rain:U('uRain'), wind:U('uWind'), fog:U('uFog'), flash:U('uFlash')};
-  gl.uniform2fv(U('uShore'), new Float32Array(SHORE.flat()));
+  // the splash drops are small points, drawn after the sea
+  const dp = link(DROP_VERT, DROP_FRAG), dbuf = gl.createBuffer(), D = {};
+  gl.bindBuffer(gl.ARRAY_BUFFER, dbuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(DROPS).map((_, n) => n), gl.STATIC_DRAW);
+  for (const n of ['uTime','uFront','uWave','uWind','uPx','uNight','uLow','uCloud','uRocks']) D[n] = gl.getUniformLocation(dp, n);
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+  GL.drawSea = () => { gl.useProgram(prog); gl.disable(gl.BLEND); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0); };
+  GL.drawDrops = (ts, front, sky, nf) => {
+    if (front < 380) return;                                                        // the stone is dry
+    gl.useProgram(dp); gl.enable(gl.BLEND); gl.bindBuffer(gl.ARRAY_BUFFER, dbuf); gl.vertexAttribPointer(0,1,gl.FLOAT,false,0,0);
+    gl.uniform1f(D.uTime, ts/1000); gl.uniform1f(D.uFront, front); gl.uniform1f(D.uWave, Math.min(front, 400)); gl.uniform1f(D.uWind, WXS.wind);
+    gl.uniform1f(D.uPx, canvas.width/1376); gl.uniform1f(D.uNight, nf); gl.uniform1f(D.uLow, sky.low); gl.uniform1f(D.uCloud, WXS.cloud); gl.uniform1i(D.uRocks, 1);
+    gl.drawArrays(gl.POINTS, 0, DROPS);
+  };
   const tex = (unit, source) => { const t=gl.createTexture(); gl.activeTexture(gl.TEXTURE0+unit);
     gl.bindTexture(gl.TEXTURE_2D,t);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
     for (const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],
                          [gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])
       gl.texParameteri(gl.TEXTURE_2D,k,v); };
-  // mask texture: white where water is allowed (not on the rocks)
-  const mc = document.createElement('canvas'); mc.width=1376; mc.height=768;
-  const mx = mc.getContext('2d'); mx.fillStyle='#000'; mx.fillRect(0,0,1376,768);
-  mx.fillStyle='#fff'; mx.fill(new Path2D(WATER_AREA));
-  tex(1, mc); gl.uniform1i(U('uMask'),1);
-  const im = new Image();
-  im.onload = () => {
-    tex(0, im); gl.uniform1i(U('uImg'),0);
+  const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+  const local = window.SCENE_SRC || {};
+  Promise.all([load(local.bg || 'img/layers/beach-sky.webp'), load(local.rocks || 'img/layers/rocks-trunk.webp'),
+    load(local.sun || 'img/layers/sun.webp'), load(local.leaves || 'img/layers/palm-leaves.webp'),
+    load(local.moon || 'img/layers/moon.webp'), load(local.front || 'img/layers/front.webp')]).then(([bg, rocks, sun, leaves, moon, front]) => {
+    gl.useProgram(prog); tex(0, bg); gl.uniform1i(U('uImg'),0);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);      // clean edges around the leaves
+    tex(1, rocks); gl.uniform1i(U('uRocks'),1);
+    tex(2, sun); gl.uniform1i(U('uSun'),2);
+    tex(3, leaves); gl.uniform1i(U('uLeaves'),3);
+    tex(4, moon); gl.uniform1i(U('uMoon'),4);
+    tex(5, front); gl.uniform1i(U('uFrontSky'),5);
     GL.gl = gl; GL.canvas = canvas; GL.ok = true;
-    resizeGL(); canvas.style.opacity = 1;
-  };
-  // data: copy works when the page is opened as a file; on a web server the normal file works too
-  im.src = window.BEACH_SRC || 'img/beach.webp';
+    resizeScene(); canvas.style.opacity = 1;
+  }).catch(e => console.warn('Scene pictures not loaded:', e));
 }
-function resizeGL(){
+// the visible part of the 1376x700 picture: k = size on screen, x/y = its top left corner, w/h = its size (picture px)
+const VIEW = {k:1, x:0, y:0, w:1376, h:700, palm:0};
+function resizeScene(){
+  const w = $('hero').clientWidth, h = $('hero').clientHeight;
+  if (!w || !h) return;
+  const k = Math.max(w/1376, h/700);
+  Object.assign(VIEW, {k, w: w/k, h: h/k, x: (1376 - w/k)/2, y: (700 - h/k)*0.6});
+  VIEW.palm = Math.min(95, VIEW.y*0.75);
+  $('stage').style.transform = `translate(${-VIEW.x*k}px,${-VIEW.y*k}px) scale(${k})`;
+  ENV.t = null;
   if (!GL.ok) return;
-  const s = Math.min(2, Math.max(0.75, $('hero').clientWidth*(window.devicePixelRatio||1)/1376));
-  GL.canvas.width = Math.round(1376*s); GL.canvas.height = Math.round(700*s);
-  GL.gl.viewport(0,0,GL.canvas.width,GL.canvas.height);
+  const gl = GL.gl, s = Math.min(MAX_SCALE, Math.max(0.75, k*(window.devicePixelRatio||1)));
+  const cw = Math.round(1376*s), ch = Math.round(700*s);
+  if (GL.canvas.width !== cw || GL.canvas.height !== ch){ GL.canvas.width = cw; GL.canvas.height = ch; gl.viewport(0,0,cw,ch); }
+  gl.enable(gl.SCISSOR_TEST);                                              // do not draw what nobody can see
+  gl.scissor(Math.floor(VIEW.x*s)-1, Math.floor((700-VIEW.y-VIEW.h)*s)-1, Math.ceil(VIEW.w*s)+3, Math.ceil(VIEW.h*s)+3);
 }
-addEventListener('resize', resizeGL);
+const MAX_SCALE = 1.2, FPS = 30;      // sharpness and speed: higher = nicer, but the computer gets warmer
+const ENV = {t: null};                // tide, sun and weather: worked out twice a second, not for every picture
+new ResizeObserver(resizeScene).observe($('hero'));
 try { initGL(); } catch(e){ console.warn('WebGL water disabled:', e); }
-
-(function(){ // stars (fixed random)
-  let seed=5; const rnd=()=> (seed=(seed*9301+49297)%233280)/233280;
-  for(let i=0;i<60;i++) svgEl('circle',{cx:rnd()*1376,cy:40+rnd()*290,r:rnd()*1.6+0.5,fill:'#fff8e6'},$('stars'));
-})();
 
 // weather effect state (moves smoothly towards the forecast)
 const WXS = {cloud:0, rain:0, wind:0.2, fog:0, flash:0, storm:false};
 const DEMO = new URLSearchParams(location.search).get('weather');   // ?weather=rain|storm|cloudy|fog|windy|clear
-function updateWeatherFx(t){
+function updateWeatherFx(w, n){          // n = time since the last picture, in 1/60 s
   const tgt = {cloud:0, rain:0, wind:0.2, fog:0}; let kind='sun';
-  const w = wxAt(t);
   if (w){ kind = WMO(w.code)[1];
     tgt.cloud = w.cloud/100;
     tgt.rain  = kind==='storm' ? 1 : kind==='rain' ? Math.min(1, 0.45 + w.rain/4) : kind==='drizzle' ? 0.3 : Math.min(1, w.rain/4);
@@ -766,48 +1079,103 @@ function updateWeatherFx(t){
   if (DEMO){ Object.assign(tgt, {clear:{cloud:0,rain:0,wind:0.15,fog:0}, cloudy:{cloud:0.9,rain:0,wind:0.3,fog:0},
       rain:{cloud:0.9,rain:0.7,wind:0.4,fog:0}, storm:{cloud:1,rain:1,wind:1,fog:0},
       fog:{cloud:0.6,rain:0,wind:0.1,fog:1}, windy:{cloud:0.3,rain:0,wind:1,fog:0}}[DEMO] || {}); kind = DEMO==='storm'?'storm':kind; }
-  for (const k in tgt) WXS[k] += (tgt[k]-WXS[k])*0.03;
+  for (const k in tgt) WXS[k] += (tgt[k]-WXS[k])*(1-Math.pow(0.97, n));
   WXS.storm = kind==='storm';
-  if (WXS.storm && Math.random() < 0.004) WXS.flash = 1;
-  WXS.flash *= 0.86;
+  if (WXS.storm && Math.random() < 0.004*n) WXS.flash = 1;
+  WXS.flash *= Math.pow(0.86, n);
 }
 
+// falling star: only on a dark, clear night, every 12-35 seconds
+const METEOR = {next: 0, t0: -1e9, x: 0, y: 0, dx: 0, dy: 0, dur: 1000};
+function meteorAt(ts, nf){
+  const dark = nf > 0.6 && WXS.cloud < 0.6;
+  if (!dark) METEOR.next = 0;
+  else if (!METEOR.next) METEOR.next = ts + 4000 + Math.random()*8000;
+  else if (ts > METEOR.next){
+    const left = Math.random() < 0.5 ? -1 : 1, a = 0.30 + Math.random()*0.35, len = 260 + Math.random()*160;
+    Object.assign(METEOR, {t0: ts, next: ts + 12000 + Math.random()*23000, dur: 900 + Math.random()*500,
+      x: left > 0 ? 250 + Math.random()*350 : 600 + Math.random()*350, y: Math.max(50, 34 + VIEW.y + 14) + Math.random()*50,
+      dx: left*Math.cos(a)*len, dy: Math.sin(a)*len});
+  }
+  const k = (ts-METEOR.t0)/METEOR.dur;                                     // 0..1 while it flies
+  return k >= 0 && k <= 1 && dark ? [METEOR.x + METEOR.dx*k, METEOR.y + METEOR.dy*k, Math.sin(Math.PI*Math.pow(k, 0.7)), Math.atan2(METEOR.dy, METEOR.dx)] : [0,0,0,0];
+}
+// where the sun and the moon are: they come up from the sea on the left and go down near the hill
+function skyAt(t, nf){
+  const H = 3600000, s = sunTimes(t) || {sr: dayStart(t)+6*H, ss: dayStart(t)+18*H};
+  const top = Math.max(172, 34 + VIEW.y + 66);                         // keep it inside the visible part of the picture
+  const arc = (f, r) => { const h = Math.sin(Math.PI*Math.max(-0.5, Math.min(1.5, f)));
+    return [335 + 400*Math.max(-0.1, Math.min(1.1, f)), h > 0 ? 372 - (372-top)*Math.pow(h, 0.8) : 372 - 420*h, r]; };
+  const f = (t - s.sr)/(s.ss - s.sr), h = Math.sin(Math.PI*Math.max(0, Math.min(1, f)));
+  const low = 1 - Math.min(1, h/0.5);
+  const ss = t < s.sr ? s.ss - 24*H : s.ss, sr = t < s.sr ? s.sr : s.sr + 24*H;
+  const sun = arc(f, 58 + 8*low), moon = arc((t - ss)/(sr - ss), 56);
+  return {sun, moon, low: low*low*(3-2*low), light: nf > 0.6 ? [moon[0], 0.85*(nf-0.6)/0.4] : [sun[0], (0.75 + 0.55*low)*(1 - nf/0.6)]};
+}
+
+const CRAB = {s: null, v: 0, goal: 0};           // s: 0 = on the sand, 1 = on the small stone
+let FRONT = null;                         // where the water edge is now (glides to the new tide)
+// change the page only when a value is really new
+const LAST = new Map();
+function put(id, prop, v){ const k = id+prop; if (LAST.get(k) !== v){ LAST.set(k, v); $(id).style[prop] = v; } }
+let SEEN = 0;
 function scene(ts){
-  const now=Date.now(), t = scrub ?? now;
-  const level = tideAt(t);
-  const rising = tideAt(t+600000) > level;
-  const d=VN(t), hour=d.getUTCHours()+d.getUTCMinutes()/60;
-  const nf = nightFactor(t);                                  // night 0..1 (real sunrise/sunset)
-  updateWeatherFx(t);
-  const dayBright = (hour>=8 && hour<16 ? Math.sin((hour-8)/8*Math.PI) : 0) * (1-WXS.cloud);
+  const t = scrub ?? Date.now(), dt = Math.min(0.1, Math.max(0, (ts-SEEN)/1000)); SEEN = ts;
+  if (ENV.t === null || Math.abs(t-ENV.t) > 500){
+    const level = tideAt(t), nf = nightFactor(t), d = VN(t), hour = d.getUTCHours()+d.getUTCMinutes()/60;   // nf: night 0..1
+    Object.assign(ENV, {t, front: frontAt(level), rising: tideAt(t+600000) > level, nf, sky: skyAt(t, nf), w: wxAt(t),
+      sun: hour>=8 && hour<16 ? Math.sin((hour-8)/8*Math.PI) : 0});
+  }
+  const {nf, sky, rising} = ENV;
+  FRONT = FRONT===null ? ENV.front : FRONT + (ENV.front-FRONT)*(1-Math.exp(-3.7*dt));
+  updateWeatherFx(ENV.w, dt*60);
+  const dayBright = ENV.sun*(1-WXS.cloud);
 
   if (GL.ok){
     const gl=GL.gl, u=GL.u;
+    GL.drawSea();
     gl.uniform1f(u.time, ts/1000);
-    gl.uniform1f(u.shift, Math.max(0, level-ART_LEVEL)*PX_PER_M);
+    gl.uniform1f(u.front, FRONT); gl.uniform1f(u.wave, Math.min(FRONT, 400));
     gl.uniform1f(u.night, nf);
+    gl.uniform3fv(u.sunPos, sky.sun); gl.uniform3fv(u.moonPos, sky.moon); gl.uniform1f(u.low, sky.low); gl.uniform2fv(u.light, sky.light); gl.uniform1f(u.palm, VIEW.palm); gl.uniform4fv(u.meteor, meteorAt(ts, nf));
     gl.uniform1f(u.day, dayBright);
     gl.uniform1f(u.rising, rising?1:0);
     gl.uniform1f(u.cloud, WXS.cloud); gl.uniform1f(u.rain, WXS.rain); gl.uniform1f(u.wind, WXS.wind);
     gl.uniform1f(u.fog, WXS.fog);     gl.uniform1f(u.flash, WXS.flash);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    GL.drawDrops(ts, FRONT, sky, nf);
   }
-  $('stars').setAttribute('opacity', (nf*(1-WXS.cloud)).toFixed(2));
-  $('moonGlow').setAttribute('opacity', (0.55*nf*(1-WXS.cloud)).toFixed(2));
-  $('gull').style.opacity = (1-WXS.rain).toFixed(2);       // seagulls hide from the rain
-  $('lights').setAttribute('opacity', Math.max(0.15,nf).toFixed(2));
-  $('lighthouse').setAttribute('r', nf>0.2 ? 5+4*Math.max(0,Math.sin(ts/500)) : 4);
-  $('hero').classList.toggle('night', nf>0.5);
+  put('gull', 'opacity', (1-WXS.rain).toFixed(2));         // seagulls hide from the rain
+  put('lights', 'opacity', Math.max(0.1,nf).toFixed(2));
+  put('lighthouse', 'opacity', nf>0.2 ? (0.55+0.45*Math.max(0,Math.sin(ts/500))).toFixed(2) : '0.5');
+  if (LAST.get('night') !== nf>0.5){ LAST.set('night', nf>0.5); $('hero').classList.toggle('night', nf>0.5); }
 
-  // seagull glides across the sky every 32 s
-  const T=32000, f=(ts%T)/T;
-  const gx = -60 + f*1500, gy = 210 + 45*Math.sin(f*Math.PI*2.2);
-  const flap = Math.sin(ts/170), up = -18*flap;
-  $('gull').setAttribute('transform',`translate(${gx} ${gy}) scale(1.25)`);
-  $('wingL').setAttribute('d',`M-2 0 C -8 ${up-4} -22 ${up-6} -34 ${up+4} C -22 ${up*0.4+2} -10 3 -2 2 Z`);
-  $('wingR').setAttribute('d',`M4 0 C 10 ${up-6} 24 ${up-8} 36 ${up+2} C 24 ${up*0.4+2} 12 3 4 2 Z`);
-
-  requestAnimationFrame(scene);
+  const dim = nf>0.01 || WXS.cloud>0.01 ? `brightness(${(1-0.5*nf-0.12*WXS.cloud).toFixed(2)})` : 'none';
+  // seagull crosses the sky every 16 s: flaps four times, then glides for a moment
+  const f=(ts%16000)/16000, q=ts%4100, flaps = q<2720;
+  const step = flaps ? Math.floor(q%680/680*6) : 2;
+  put('gullWings', 'transform', `translateX(${-132*[0,1,2,3,2,1][step]}px)`);   // 4 pictures: wings up … wings down
+  const gx = -140 + f*1660, gy = 160 + VIEW.palm + 30*Math.sin(f*Math.PI*3) + (flaps ? -5*Math.cos(q/680*2*Math.PI) : -5);
+  put('gull', 'transform', `translate(${gx.toFixed(1)}px,${(gy-34).toFixed(1)}px) rotate(${(3*Math.sin(ts/900)).toFixed(1)}deg)`);
+  // the crab walks on dry sand; when the water comes, it slowly walks up to the small stone
+  if (FRONT > 440) CRAB.goal = 1; else if (FRONT < 405) CRAB.goal = 0;
+  if (CRAB.s === null || ts < 5000){ CRAB.s = CRAB.goal; CRAB.v = 0; }     // start in the right place when the page opens
+  const want = Math.max(-0.06, Math.min(0.06, (CRAB.goal-CRAB.s)*0.6));       // top speed: about 18 seconds for the whole way
+  CRAB.v += (want-CRAB.v)*Math.min(1, dt*1.6); CRAB.s += CRAB.v*dt;
+  const cs = CRAB.s, walk = Math.min(1, Math.abs(CRAB.v)/0.035), stay = Math.sin(ts/3800);
+  const sx = 590 + 30*stay, sy = Math.max(552, Math.min(640, edgeAt(sx+42, FRONT)+22));
+  const bz = (a,b,c) => a*(1-cs)*(1-cs) + 2*b*cs*(1-cs) + c*cs*cs;             // a soft curve from the sand to the stone
+  const cx = bz(sx, 745, 808 + 5*stay), cy = bz(sy, 588, 513) - 1.6*walk*Math.abs(Math.sin(ts/150)) + 0.5*Math.sin(ts/700);
+  put('crab', 'transform', `translate(${cx.toFixed(1)}px,${(cy-34).toFixed(1)}px) rotate(${(2.2*walk*Math.sin(ts/150) - 7*Math.sin(Math.PI*Math.max(0,Math.min(1,cs)))).toFixed(1)}deg)`);
+  put('gull', 'filter', dim); put('crab', 'filter', dim);
+}
+// the film: 30 pictures a second, and it stops when nobody can see it (page scrolled down; a hidden tab stops by itself)
+let ONSCREEN = true, DRAWN = 0;
+new IntersectionObserver(e => { ONSCREEN = e[e.length-1].isIntersecting; }).observe($('hero'));
+function film(ts){
+  requestAnimationFrame(film);
+  if (!ONSCREEN || ts-DRAWN < 1000/FPS-4) return;
+  DRAWN = ts; scene(ts);
 }
 
 /* =========================================================
@@ -817,16 +1185,12 @@ function refresh(){ drawChart(); drawStatus(); drawWeather(); }
 document.getElementById('miniWx').onclick = () => document.getElementById('wx').scrollIntoView({behavior:'smooth', block:'center'});
 function drawAll(){ drawDays(); drawTable(); drawSource(); refresh(); }
 
-/* language switch */
+/* page texts */
 function applyLang(){
   document.documentElement.lang = LANG;
   document.title = LG().title;
   document.querySelectorAll('[data-i]').forEach(el => el.innerHTML = T(el.dataset.i));
-  document.querySelectorAll('.lang button').forEach(b => b.classList.toggle('on', b.dataset.lang===LANG));
 }
-document.querySelectorAll('.lang button').forEach(b => b.onclick = () => {
-  LANG = b.dataset.lang; localStorage.setItem('vt-lang', LANG); applyLang(); drawAll();
-});
 applyLang();
 drawAll();                                   // show estimate at once…
 loadLive().then(ok => { if (ok) drawAll(); });   // …then switch to live data
@@ -834,7 +1198,7 @@ loadWeather().then(ok => { if (ok) drawAll(); });
 setInterval(()=>{ loadWeather().then(ok => { if (ok) drawAll(); }); }, 3600000);
 setInterval(()=>{ if(scrub===null) refresh(); }, 30000);
 setInterval(()=>{ loadLive().then(ok => { if (ok) drawAll(); }); }, 3*3600000);
-requestAnimationFrame(scene);
+resizeScene(); requestAnimationFrame(film);
 </script>
 <script>
 // installable app: the service worker keeps a copy of the page for offline use

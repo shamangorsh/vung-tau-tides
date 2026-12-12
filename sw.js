@@ -1,11 +1,12 @@
 // Network first: online you always get the newest version; offline you get the saved copy.
 // Tide and weather requests are not cached here (index.html stores them itself, with their time).
-const CACHE = 'vt-tides-v1';
-const SHELL = ['./', 'manifest.webmanifest', 'img/beach.webp', 'img/beach-data.js', 'img/icons/icon-192.png', 'img/icons/icon-512.png'];
+const CACHE = 'vt-tides-v3';
+const SHELL = ['./', 'manifest.webmanifest', 'img/scene.webp', 'img/layers/beach-sky.webp', 'img/layers/sun.webp', 'img/layers/moon.webp', 'img/layers/front.webp', 'img/layers/rocks-trunk.webp', 'img/layers/palm-leaves.webp',
+  'img/layers/gull-fly.webp', 'img/layers/crab.webp', 'img/icons/icon-192.png', 'img/icons/icon-512.png'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
@@ -18,7 +19,8 @@ self.addEventListener('fetch', e => {
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     try {
-      const r = await fetch(e.request);
+      // 'no-cache' = always ask the server if there is a newer file (the browser may keep an old one for hours)
+      const r = await fetch(e.request, url.origin === location.origin ? { cache: 'no-cache' } : {});
       if (r.ok || r.type === 'opaque') e.waitUntil(cache.put(e.request, r.clone()));
       return r;
     } catch (err) {
