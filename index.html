@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vung Tau Tides</title>
+<meta name="description" content="Live tides and weather for Vũng Tàu, Vietnam">
+<meta name="theme-color" content="#f4ebdd">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/icons/icon-192.png">
+<link rel="apple-touch-icon" href="img/icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Patrick+Hand&family=Itim&family=Nunito:wght@400;600;800&display=swap&subset=vietnamese" rel="stylesheet">
+<style>
+  :root{
+    --paper:#f4ebdd; --card:#fbf6ec; --ink:#3d3328; --muted:#8c7c68; --line:#e2d4bf;
+    --blue:#3a86a8; --blue-soft:#b3d3dc; --moss:#5f7140; --peach:#f2c6a8;
+    --title-font:"Patrick Hand", cursive;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:Nunito,system-ui,sans-serif}
+  /* paper grain over the whole page */
+  body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;opacity:.22;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .28 0 0 0 0 .18 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");}
+  .wrap{max-width:980px;margin:0 auto;padding:0 16px 48px}
+
+  /* ---------- hero scene ---------- */
+  .hero{position:relative;width:100%;aspect-ratio:1376/700;max-height:560px;overflow:hidden}
+  .hero svg, .hero canvas, .hero #fallback{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover}
+  .hero canvas{opacity:0;transition:opacity .6s}
+  .hero::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:60px;
+    background:linear-gradient(to bottom,rgba(244,235,221,0),var(--paper))}
+  .hero-title{position:absolute;left:28px;top:6px;color:#4a3a2e;text-shadow:0 1px 0 rgba(255,255,255,.5)}
+  .hero-title h1{margin:0;line-height:1.1;font-family:"Itim",cursive;font-size:clamp(28px,4.4vw,46px);font-weight:400;letter-spacing:.5px}
+  .hero-title p{margin:4px 0 0;font-size:13px;opacity:.85}
+  .hero.night .hero-title{color:#fdf3e1;text-shadow:0 2px 10px rgba(0,0,0,.45)}
+  @media (max-width:640px){ .hero{aspect-ratio:4/3.4} .hero-title{top:50px;left:20px} .tools{right:12px;top:12px} }
+  .tools{position:absolute;right:16px;top:16px;z-index:3;display:flex;gap:8px;align-items:center}
+  .lang{display:flex;background:rgba(251,246,236,.85);border:1.5px solid #d9c8ae;border-radius:999px;padding:2px}
+  .lang button{border:0;background:none;font:800 12px Nunito,sans-serif;color:var(--muted);padding:4px 10px;border-radius:999px;cursor:pointer}
+  .lang button.on{background:var(--moss);color:#fff}
+
+  /* ---------- current level card ---------- */
+  .card{background:var(--card);border:2px solid #d9c8ae;border-radius:24px 20px 26px 18px;padding:20px 22px;margin-top:-40px;position:relative;z-index:2;
+        box-shadow:3px 4px 0 rgba(90,70,40,.10)}
+  .now{display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+  .metrics{display:flex;flex-wrap:wrap;gap:14px 34px}
+  .metric.wxm{background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+  .metric{display:grid;grid-template-columns:auto auto;justify-content:start;align-items:center;column-gap:8px;row-gap:2px}
+  .metric > div{display:contents}
+  .metric .lbl{grid-column:1 / -1;grid-row:1}
+  .metric .mi{grid-row:2;display:grid;place-items:center;width:50px;height:50px}
+  .metric .mi svg{width:50px;height:50px}
+  .metric .mi{align-self:end;margin-bottom:2px}
+  #wxIco svg{transform:translateY(5px)}   /* the cloud sits higher in its box than the water icon */
+  .metric .lbl{font-size:15px;color:var(--muted)}
+  .metric .val{font-family:"Itim",cursive;font-size:46px;line-height:1}
+  .chip{display:inline-flex;align-items:center;gap:6px;background:#e3eff0;color:#2f6f86;border-radius:999px;padding:6px 14px;font-weight:700;font-size:14px}
+  .chip.fall{background:#f8e3d2;color:#a8592a}
+  .next{font-size:14px;color:var(--muted)}
+  .next b{color:var(--ink)}
+  .src{font-size:12px;color:var(--muted)}
+  .src.live{color:var(--moss);font-weight:700}
+  .note a{color:inherit}
+
+  /* ---------- chart ---------- */
+  .days-wrap{display:flex;align-items:center;gap:6px;margin:18px 0 6px}
+  .days{flex:1;display:flex;gap:8px;overflow-x:auto;scroll-behavior:smooth;scrollbar-width:none;padding:2px}
+  .days::-webkit-scrollbar{display:none}
+  .arr{flex:0 0 32px;height:32px;border-radius:50%;border:1.5px solid var(--line);background:#fffaf1;color:var(--moss);cursor:pointer;
+       display:grid;place-items:center;padding:0;transition:opacity .2s}
+  .arr svg{width:14px;height:14px}
+  .arr:disabled{opacity:.3;cursor:default}
+  .days button{flex:0 0 auto;border:1.5px solid var(--line);background:#fffaf1;border-radius:14px;padding:6px 12px;font:700 13px Nunito,sans-serif;color:var(--ink);cursor:pointer}
+  .days button.on{background:var(--moss);border-color:var(--moss);color:#fff}
+  #chart{width:100%;height:auto;display:block;touch-action:none;cursor:crosshair}
+  #chart text{font-family:Nunito,sans-serif;fill:#a39580;font-size:15px}
+  #chart .cur-t{fill:var(--ink);font-weight:800;font-size:16px}
+  #chart .ext{fill:#6b5d4c;font-size:13px;font-weight:700}
+
+  /* ---------- table ---------- */
+  h2{font-family:"Itim",cursive;font-weight:400;font-size:32px;margin:34px 0 8px;color:var(--moss)}
+  table{width:100%;border-collapse:collapse;font-size:16px}
+  th{text-align:left;font-weight:800;padding:10px 8px;border-bottom:2px solid var(--line)}
+  td{padding:12px 8px;border-bottom:1px dashed var(--line);vertical-align:top}
+  td small{color:var(--muted);font-size:12px;margin-left:4px}
+  tr.today td{background:#f9ead8}
+  .t-line{display:block}
+  .note{font-size:12px;color:var(--muted);margin-top:14px;line-height:1.5}
+  /* ---------- weather ---------- */
+  .card.wx{margin-top:18px;display:flex;flex-wrap:wrap;gap:16px 32px;align-items:center}
+  .wx-now{display:flex;align-items:center;gap:12px}
+  .wx-now .lbl{font-size:15px;color:var(--muted)}
+  .wx-t{font-family:"Itim",cursive;font-size:46px;line-height:1}
+  .wx-d{font-size:14px;color:var(--muted)}
+  .wx-grid{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px 18px}
+  .st > span{display:block;font-size:12px;color:var(--muted)}
+  .st b{font-size:15px;white-space:nowrap}
+  .warr{display:inline-block;color:var(--blue)}
+  .wd{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .wd small.rp{display:block;margin:0;color:#4b7d9c}
+  .wxi{flex:0 0 auto}
+</style>
+</head>
+<body>
+
+<section class="hero" id="hero">
+  <!-- WebGL water scene (falls back to the plain picture) -->
+  <img id="fallback" src="img/beach.webp" alt="">
+  <canvas id="gl"></canvas>
+  <!-- overlays drawn on top of the shader -->
+  <svg id="scene" viewBox="0 34 1376 700" preserveAspectRatio="xMidYMid slice" aria-label="Storybook beach scene; the water moves with the tide">
+    <defs>
+      <filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="8"/></filter>
+    </defs>
+    <g id="stars" opacity="0"></g>
+    <circle id="moonGlow" cx="432" cy="158" r="70" fill="#fff1cf" opacity="0" filter="url(#glow)"/>
+    <g id="lights">
+      <circle cx="912" cy="296" r="5" fill="#ffe7a3" filter="url(#glow)" id="lighthouse"/>
+      <circle cx="193" cy="352" r="3" fill="#ffd98a" filter="url(#glow)"/>
+      <circle cx="266" cy="350" r="3" fill="#ffd98a" filter="url(#glow)"/>
+      <circle cx="631" cy="352" r="3" fill="#ffd98a" filter="url(#glow)"/>
+      <circle cx="671" cy="352" r="3" fill="#ffd98a" filter="url(#glow)"/>
+    </g>
+    <g id="gull">
+      <g stroke="#3b3a3a" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+        <path id="wingL" fill="#f2f2ee"/>
+        <path id="wingR" fill="#e6e6e0"/>
+        <path d="M-14 2 C -6 -5 8 -5 16 0 C 10 6 -6 7 -14 2 Z" fill="#fbfbf8"/>
+        <path d="M16 0 l8 1.5 l-8 2.5" fill="#e9a23b" stroke-width="1.6"/>
+        <path d="M-14 2 l-8 -2 l1 6 z" fill="#d9d9d2" stroke-width="1.6"/>
+      </g>
+    </g>
+  </svg>
+  <div class="tools">
+    <div class="lang"><button data-lang="en">EN</button><button data-lang="vi">VI</button></div>
+  </div>
+  <div class="hero-title">
+    <h1 data-i="title">Vũng Tàu Tides</h1>
+    <p id="clock">—</p>
+  </div>
+</section>
+<script src="img/beach-data.js"></script>
+
+<main class="wrap">
+  <div class="card">
+    <div class="now">
+      <div class="metrics">
+        <div class="metric">
+          <span class="mi"><svg width="54" height="54" viewBox="0 0 48 52" aria-hidden="true" stroke="#4a3e33" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 24c4-5 8-5 12 0s8 5 12 0s8-5 12 0v16a6 6 0 0 1-6 6H12a6 6 0 0 1-6-6z" fill="#a9d0de"/>
+            <path d="M11 34c3-3 6-3 9 0s6 3 9 0s6-3 8 0" fill="none" stroke="#fbf6ec"/>
+            <path id="lvlArrow" d="M24 4v12M19 11l5 5l5-5" fill="none"/>
+          </svg></span>
+          <div><div class="lbl" id="levelLbl">Water level</div>
+          <div class="val" id="levelVal">— m</div></div>
+        </div>
+        <button class="metric wxm" id="miniWx" style="display:none">
+          <span class="mi" id="wxIco"></span>
+          <div><div class="lbl" id="wxLbl">Weather</div>
+          <div class="val" id="wxVal">—</div></div>
+        </button>
+      </div>
+      <span class="chip" id="trend">—</span>
+      <div class="next" id="next">—</div>
+      <span class="src" id="source"></span>
+    </div>
+
+    <div class="days-wrap">
+      <button class="arr" id="dPrev" aria-label="Previous days"><svg viewBox="0 0 14 14"><path d="M10 1L3 7l7 6z" fill="currentColor"/></svg></button>
+      <div class="days" id="days"></div>
+      <button class="arr" id="dNext" aria-label="Next days"><svg viewBox="0 0 14 14"><path d="M4 1l7 6-7 6z" fill="currentColor"/></svg></button>
+    </div>
+    <svg id="chart" viewBox="0 0 900 360"></svg>
+  </div>
+
+  <div class="card wx" id="wx" style="display:none"></div>
+
+  <h2 data-i="next7">Next 7 days</h2>
+  <table>
+    <thead><tr><th data-i="date">Date</th><th data-i="weather">Weather</th><th data-i="highTide">High tide</th><th data-i="lowTide">Low tide</th></tr></thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  <p class="note" data-i="note"></p>
+</main>
+
+<script>
+/* =========================================================
+   1. TIDE MODEL (swap this block for a real API later)
+   ========================================================= */
+const TZ_OFFSET_H = 7;           // Vietnam time
+const Z0 = 2.55;                 // mean level above chart datum, m
+// [name, amplitude m, phase g deg]  (approximate, for prototype)
+const CONST = [
+  ['M2',0.95, 60],['S2',0.38,105],['N2',0.18, 40],['K2',0.10,100],
+  ['K1',0.72,330],['O1',0.55,285],['P1',0.23,325],['Q1',0.10,260]
+];
+const rad = d => d*Math.PI/180;
+function modelTideAt(ms){
+  const jd = ms/86400000 + 2440587.5;
+  const T = (jd - 2451545.0)/36525;
+  const s = 218.3165 + 481267.8813*T, h = 280.4661 + 36000.7698*T;
+  const p = 83.3532 + 4069.0137*T;
+  const ut = ((ms/3600000)%24+24)%24;
+  const t = 15*ut + 180, tau = t + h - s;
+  const V = {
+    M2:2*tau, S2:2*t, N2:2*tau - s + p, K2:2*tau + 2*s,
+    K1:tau + s + 90, O1:tau - s - 90, P1:t - h - 90, Q1:tau - 2*s + p - 90
+  };
+  let z = Z0;
+  for (const [n,a,g] of CONST) z += a*Math.cos(rad(V[n]-g));
+  return z;
+}
+// find highs/lows in [from,to)
+/* ---- live data: Open-Meteo Marine (free, no key) ----
+   sea_level_height_msl = sea level incl. tides, metres vs mean sea level.
+   We add DATUM_OFFSET so numbers look like Vietnamese tide tables (above chart datum, approx.). */
+const LIVE = {
+  url: 'https://marine-api.open-meteo.com/v1/marine?latitude=10.32&longitude=107.08'
+     + '&hourly=sea_level_height_msl&current=sea_surface_temperature,wave_height&timezone=GMT&past_days=1&forecast_days=8&cell_selection=sea',
+  DATUM_OFFSET: 2.0,
+  t: null, h: null,          // arrays: ms, metres
+  fetchedAt: 0
+};
+function tideAt(ms){
+  const {t,h} = LIVE;
+  if (!t || ms < t[0] || ms > t[t.length-1]) return modelTideAt(ms);
+  const step = t[1]-t[0];
+  let i = Math.min(t.length-2, Math.floor((ms - t[0])/step));
+  const f = (ms - t[i])/step;
+  const p0=h[Math.max(0,i-1)], p1=h[i], p2=h[i+1], p3=h[Math.min(h.length-1,i+2)];
+  // Catmull-Rom spline: smooth curve through the hourly points
+  return 0.5*((2*p1) + (-p0+p2)*f + (2*p0-5*p1+4*p2-p3)*f*f + (-p0+3*p1-3*p2+p3)*f*f*f);
+}
+function useLive(json, fetchedAt){
+  const H = json.hourly;
+  LIVE.t = H.time.map(s => Date.parse(s+'Z'));
+  LIVE.h = H.sea_level_height_msl.map(v => v + LIVE.DATUM_OFFSET);
+  LIVE.current = json.current || null;
+  LIVE.fetchedAt = fetchedAt;
+}
+async function loadLive(){
+  const KEY='vt-tides-live2';
+  try {                                         // cache 3 h
+    const c = JSON.parse(localStorage.getItem(KEY)||'null');
+    if (c && Date.now()-c.at < 3*3600000){ useLive(c.json,c.at); return true; }
+  } catch(e){}
+  try {
+    const res = await fetch(LIVE.url);
+    if (!res.ok) throw new Error(res.status);
+    const json = await res.json();
+    if (!json.hourly?.sea_level_height_msl?.length) throw new Error('no data');
+    useLive(json, Date.now());
+    try { localStorage.setItem(KEY, JSON.stringify({at:Date.now(), json})); } catch(e){}
+    return true;
+  } catch(e){
+    console.warn('Live tide data unavailable, using model', e);
+    return false;
+  }
+}
+function drawSource(){
+  const el = document.getElementById('source');
+  if (LIVE.t){
+    el.className = 'src live';
+    el.innerHTML = T('live',{t:hm(LIVE.fetchedAt)});
+  } else {
+    el.className = 'src';
+    el.textContent = T('offline');
+  }
+}
+
+function extremes(from,to){
+  const step = 6*60000, out = [];
+  let a = tideAt(from-step), b = tideAt(from);
+  for (let t = from; t < to; t += step){
+    const c = tideAt(t+step);
+    if ((b>a && b>=c) || (b<a && b<=c)){
+      // parabolic refine
+      const d = (a - c)/(2*(a - 2*b + c));
+      const tt = t + d*step;
+      out.push({t:tt, h:tideAt(tt), high:b>a});
+    }
+    a=b; b=c;
+  }
+  return out;
+}
+
+/* =========================================================
+   2. TIME HELPERS (always Vietnam time)
+   ========================================================= */
+const VN = ms => new Date(ms + TZ_OFFSET_H*3600000);        // use getUTC* on this
+const pad = n => String(n).padStart(2,'0');
+const hm = ms => { const d=VN(ms); return pad(d.getUTCHours())+':'+pad(d.getUTCMinutes()); };
+function dayStart(ms, add=0){
+  const d = VN(ms);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()+add) - TZ_OFFSET_H*3600000;
+}
+/* ---------- languages ---------- */
+const I18N = {
+  en: { title:'Vũng Tàu Tides', levelNow:'Water level now', levelAt:'Water level at {t}', rising:'↑ Rising', falling:'↓ Falling',
+        next:'Next {k} tide <b>{t}</b> ({h}) — in {hh} h {mm} min', high:'high', low:'low',
+        live:'● Live forecast · updated {t}', offline:'○ Offline estimate', today:'Today', tomorrow:'Tomorrow',
+        next7:'Next 7 days', date:'Date', weather:'Weather', highTide:'High tide', lowTide:'Low tide',
+        wxNow:'Weather now', wxAt:'Weather at {t}', feels:'feels like {v}°', wind:'Wind', gusts:'Gusts', rainP:'Rain chance',
+        sea:'Sea', waves:'Waves', hum:'Humidity', clouds:'Clouds', uv:'UV', max:'max', sunrise:'Sunrise', sunset:'Sunset',
+        wmo:{clear:'Clear', mclear:'Mostly clear', part:'Partly cloudy', cloudy:'Cloudy', fog:'Fog', drizzle:'Drizzle',
+             rain:'Rain', hrain:'Heavy rain', snow:'Snow', showers:'Rain showers', storm:'Thunderstorm'},
+        wd:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],
+        months:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],
+        compass:['N','NE','E','SE','S','SW','W','NW'],
+        note:'Tide and weather data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> Marine and Weather forecast (CC BY 4.0), Vũng Tàu. Heights in metres, shifted to an approximate chart datum; times are Vietnam time (UTC+7). If there is no internet, the page uses its own tide estimate. Not for navigation.' },
+  vi: { title:'Thủy triều Vũng Tàu', levelNow:'Mực nước hiện tại', levelAt:'Mực nước lúc {t}', rising:'↑ Đang lên', falling:'↓ Đang xuống',
+        next:'Nước {k} tiếp theo lúc <b>{t}</b> ({h}) — còn {hh} giờ {mm} phút', high:'lớn', low:'ròng',
+        live:'● Dự báo trực tuyến · cập nhật {t}', offline:'○ Ước tính ngoại tuyến', today:'Hôm nay', tomorrow:'Ngày mai',
+        next7:'7 ngày tới', date:'Ngày', weather:'Thời tiết', highTide:'Nước lớn', lowTide:'Nước ròng',
+        wxNow:'Thời tiết hiện tại', wxAt:'Thời tiết lúc {t}', feels:'cảm giác như {v}°', wind:'Gió', gusts:'Gió giật', rainP:'Khả năng mưa',
+        sea:'Nước biển', waves:'Sóng', hum:'Độ ẩm', clouds:'Mây', uv:'UV', max:'tối đa', sunrise:'Mặt trời mọc', sunset:'Mặt trời lặn',
+        wmo:{clear:'Trời quang', mclear:'Ít mây', part:'Có mây', cloudy:'Nhiều mây', fog:'Sương mù', drizzle:'Mưa phùn',
+             rain:'Mưa', hrain:'Mưa to', snow:'Tuyết', showers:'Mưa rào', storm:'Dông'},
+        wd:['CN','T2','T3','T4','T5','T6','T7'],
+        months:['thg 1','thg 2','thg 3','thg 4','thg 5','thg 6','thg 7','thg 8','thg 9','thg 10','thg 11','thg 12'],
+        compass:['B','ĐB','Đ','ĐN','N','TN','T','TB'],
+        note:'Dữ liệu thủy triều và thời tiết: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0), Vũng Tàu. Độ cao tính bằng mét, quy về số 0 hải đồ (ước tính); giờ Việt Nam (UTC+7). Khi không có Internet, trang dùng ước tính riêng. Không dùng cho hàng hải.' }
+};
+let LANG = localStorage.getItem('vt-lang') || ((navigator.language||'').startsWith('vi') ? 'vi' : 'en');
+const LG = () => I18N[LANG];
+const T = (key, vars={}) => LG()[key].replace(/\{(\w+)\}/g, (_,k)=>vars[k]);
+const dateLbl = ms => { const d=VN(ms); return `${d.getUTCDate()} ${LG().months[d.getUTCMonth()]}`; };
+const wdLbl = ms => LG().wd[VN(ms).getUTCDay()];
+const m1 = v => v.toFixed(1)+' m';
+
+/* =========================================================
+   3. CHART (like screenshot 2)
+   ========================================================= */
+const chart = document.getElementById('chart');
+const W=900,H=360, L=56,R=20,TOP=46,BOT=40, YMAX=5;
+let selDay = dayStart(Date.now());
+let scrub = null;   // ms while user drags
+
+const X = (ms,d0) => L + (ms-d0)/86400000*(W-L-R);
+const Y = v => TOP + (1 - v/YMAX)*(H-TOP-BOT);
+const svgEl = (tag,attrs,parent=chart) => {
+  const e = document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for (const k in attrs) e.setAttribute(k,attrs[k]);
+  parent.appendChild(e); return e;
+};
+
+function drawChart(){
+  chart.innerHTML='';
+  const d0 = selDay, d1 = d0+86400000, now = Date.now();
+  const cursor = scrub ?? (now>=d0 && now<d1 ? now : null);
+
+  for (let v=0; v<=YMAX; v++){
+    svgEl('line',{x1:L,x2:W-R,y1:Y(v),y2:Y(v),stroke:'#ddd','stroke-dasharray':'2 6'});
+    svgEl('text',{x:L-10,y:Y(v)+4,'text-anchor':'end'}).textContent = v+' m';
+  }
+  const pts=[]; for (let t=d0; t<=d1; t+=10*60000) pts.push([X(t,d0),Y(tideAt(t)),t]);
+  const pathOf = arr => 'M'+arr.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' L');
+  const split = cursor ?? (now<d0 ? d0 : d1);   // past = solid, future = soft
+  const past = pts.filter(p=>p[2]<=split), fut = pts.filter(p=>p[2]>=split);
+  if (cursor){ const c=[X(cursor,d0),Y(tideAt(cursor)),cursor]; past.push(c); fut.unshift(c); }
+  if (past.length>1) svgEl('path',{d:pathOf(past),fill:'none',stroke:'var(--blue)','stroke-width':3.5,'stroke-linecap':'round'});
+  if (fut.length>1)  svgEl('path',{d:pathOf(fut),fill:'none',stroke:'var(--blue-soft)','stroke-width':3.5,'stroke-linecap':'round'});
+
+  // x labels: 00:00, 06:00, 12:00, 18:00 + extremes
+  for (const hh of [0,6,12,18]) svgEl('text',{x:X(d0+hh*3600000,d0),y:H-12,'text-anchor':hh?'middle':'start'}).textContent=pad(hh)+':00';
+  for (const e of extremes(d0,d1)){
+    const x=X(e.t,d0), y=Y(e.h);
+    svgEl('circle',{cx:x,cy:y,r:3.5,fill:e.high?'var(--blue)':'#fff',stroke:'var(--blue)','stroke-width':2});
+    svgEl('text',{x, y: e.high? y-12 : y+22,'text-anchor':'middle',class:'ext'}).textContent = hm(e.t);
+  }
+  if (cursor){
+    const x=X(cursor,d0), v=tideAt(cursor);
+    svgEl('line',{x1:x,x2:x,y1:TOP-8,y2:H-BOT,stroke:'#666','stroke-width':1.5});
+    svgEl('text',{x,y:TOP-16,'text-anchor':'middle',class:'cur-t'}).textContent = hm(cursor);
+    svgEl('circle',{cx:x,cy:Y(v),r:9,fill:'var(--blue)',stroke:'#fff','stroke-width':3});
+  }
+}
+function pointerTime(ev){
+  const r = chart.getBoundingClientRect();
+  const x = (ev.clientX - r.left)/r.width*W;
+  const f = Math.min(1,Math.max(0,(x-L)/(W-L-R)));
+  return selDay + f*86400000;
+}
+chart.addEventListener('pointerdown',e=>{chart.setPointerCapture(e.pointerId); scrub=pointerTime(e); refresh();});
+chart.addEventListener('pointermove',e=>{ if(scrub!==null||e.pointerType==='mouse'){ scrub=pointerTime(e); refresh(); }});
+const endScrub=()=>{scrub=null; refresh();};
+chart.addEventListener('pointerup',e=>{ if(e.pointerType!=='mouse') endScrub(); });
+chart.addEventListener('pointerleave',endScrub);
+
+/* day buttons */
+function drawDays(){
+  const box=document.getElementById('days'); box.innerHTML='';
+  const today=dayStart(Date.now());
+  for (let i=0;i<7;i++){
+    const d=dayStart(today,i), b=document.createElement('button');
+    b.textContent = i===0?T('today'):i===1?T('tomorrow'):`${wdLbl(d)} ${dateLbl(d)}`;
+    if (d===selDay) b.className='on';
+    b.onclick=()=>{selDay=d; drawDays(); refresh();};
+    box.appendChild(b);
+  }
+  updateArrows();
+}
+function updateArrows(){
+  const box=document.getElementById('days');
+  const max = box.scrollWidth - box.clientWidth;
+  document.getElementById('dPrev').disabled = box.scrollLeft <= 2;
+  document.getElementById('dNext').disabled = box.scrollLeft >= max - 2;
+  const show = max > 2;
+  document.getElementById('dPrev').style.display = document.getElementById('dNext').style.display = show ? '' : 'none';
+}
+document.getElementById('dPrev').onclick = () => document.getElementById('days').scrollBy({left:-220});
+document.getElementById('dNext').onclick = () => document.getElementById('days').scrollBy({left: 220});
+document.getElementById('days').addEventListener('scroll', updateArrows);
+addEventListener('resize', updateArrows);
+
+/* =========================================================
+   3b. WEATHER (Open-Meteo forecast, free, no key)
+   ========================================================= */
+const WX = {
+  url: 'https://api.open-meteo.com/v1/forecast?latitude=10.346&longitude=107.084&timezone=Asia%2FHo_Chi_Minh&past_days=1&forecast_days=8'
+     + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,cloud_cover,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index'
+     + '&hourly=temperature_2m,weather_code,precipitation,precipitation_probability,cloud_cover,wind_speed_10m,wind_direction_10m'
+     + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max',
+  d: null, ht: null, dt: null
+};
+const WMO = c =>
+  c===0 ? ['clear','sun'] : c===1 ? ['mclear','sun'] : c===2 ? ['part','part'] :
+  c===3 ? ['cloudy','cloud'] : c<=48 ? ['fog','fog'] : c<=57 ? ['drizzle','drizzle'] :
+  c<=67 ? (c>=65?['hrain','rain']:['rain','rain']) : c<=77 ? ['snow','cloud'] :
+  c<=82 ? ['showers','rain'] : ['storm','storm'];
+
+// small hand-drawn style icons (ink outline + soft colour)
+function wxIcon(kind, night=false, size=44){
+  const ink='stroke="#4a3e33" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"';
+  const sun = night
+    ? `<path d="M30 9a13 13 0 1 0 11 19a11 11 0 1 1 -11 -19z" fill="#f7e2a6" ${ink}/>`
+    : `<circle cx="24" cy="20" r="9" fill="#f6c45c" ${ink}/>` +
+      [0,45,90,135,180,225,270,315].map(a=>{const r=a*Math.PI/180;
+        return `<line x1="${24+13*Math.cos(r)}" y1="${20+13*Math.sin(r)}" x2="${24+17*Math.cos(r)}" y2="${20+17*Math.sin(r)}" ${ink}/>`;}).join('');
+  const cloud = (dx=0,dy=0,fill='#fbf6ec') =>
+    `<path transform="translate(${dx} ${dy})" d="M14 38h22a8 8 0 0 0 0-16a11 11 0 0 0-21-2a8 8 0 0 0-1 18z" fill="${fill}" ${ink}/>`;
+  const drops = n => [...Array(n)].map((_,i)=>`<line x1="${16+i*8}" y1="42" x2="${13+i*8}" y2="48" stroke="#5b8fb0" stroke-width="2.4" stroke-linecap="round"/>`).join('');
+  const body = {
+    sun, part: `<g transform="translate(-5 -1) scale(.9)">${sun}</g>` + cloud(4,2),
+    cloud: cloud(-6,-4,'#e9e4da') + cloud(2,2),
+    fog: cloud(0,-4) + `<path d="M8 42h32M12 47h26" ${ink}/>`,
+    drizzle: cloud(0,-4) + drops(2), rain: cloud(0,-4,'#e3e1dc') + drops(3),
+    storm: cloud(0,-6,'#d9d6d1') + `<path d="M24 34l-5 8h6l-4 8" fill="none" stroke="#e0a321" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`
+  }[kind];
+  return `<svg class="wxi" width="${size}" height="${size}" viewBox="0 0 48 52" aria-hidden="true">${body}</svg>`;
+}
+
+async function loadWeather(){
+  const KEY='vt-weather';
+  let json=null;
+  try { const c=JSON.parse(localStorage.getItem(KEY)||'null');
+        if (c && Date.now()-c.at < 3600000) json=c.json; } catch(e){}
+  if (!json){
+    try {
+      const r = await fetch(WX.url); if(!r.ok) throw new Error(r.status);
+      json = await r.json();
+      try { localStorage.setItem(KEY, JSON.stringify({at:Date.now(), json})); } catch(e){}
+    } catch(e){ console.warn('Weather unavailable', e); return false; }
+  }
+  WX.d = json;
+  WX.ht = json.hourly.time.map(s=>Date.parse(s+'+07:00'));
+  WX.dt = json.daily.time.map(s=>Date.parse(s+'T00:00+07:00'));
+  return true;
+}
+// weather at a moment (nearest hour)
+function wxAt(ms){
+  if (!WX.d) return null;
+  const H=WX.d.hourly, i=Math.max(0,Math.min(WX.ht.length-1, Math.round((ms-WX.ht[0])/3600000)));
+  return { code:H.weather_code[i], temp:H.temperature_2m[i], rain:H.precipitation[i], rainP:H.precipitation_probability[i],
+           cloud:H.cloud_cover[i], wind:H.wind_speed_10m[i], dir:H.wind_direction_10m[i] };
+}
+// sunrise / sunset for the Vietnam day containing ms
+function sunTimes(ms){
+  if (!WX.d) return null;
+  const D=WX.d.daily, d0=dayStart(ms);
+  for (let i=0;i<D.time.length;i++){
+    const sr=Date.parse(D.sunrise[i]+'+07:00'), ss=Date.parse(D.sunset[i]+'+07:00');
+    if (sr>=d0 && sr<d0+86400000) return {sr, ss, i};
+  }
+  return null;
+}
+// 0 = full day, 1 = deep night (uses real sunrise/sunset when we have them)
+function nightFactor(ms){
+  const s=sunTimes(ms);
+  if (!s){ const d=VN(ms), h=d.getUTCHours()+d.getUTCMinutes()/60;
+    return h>=20||h<4 ? 1 : h>=18 ? (h-18)/2 : h<6 ? 1-(h-4)/2 : 0; }
+  const H=3600000, c=x=>Math.max(0,Math.min(1,x));
+  if (ms < s.sr) return c((s.sr + 0.5*H - ms)/(1.25*H));          // dawn
+  if (ms > s.ss) return c((ms - s.ss + 0.5*H)/(1.25*H));          // dusk
+  return 0;
+}
+const compass = deg => LG().compass[Math.round(deg/45)%8];
+
+function drawWeather(){
+  const box=document.getElementById('wx'), mini=document.getElementById('miniWx');
+  if (!WX.d){ box.style.display='none'; mini.style.display='none'; return; }
+  box.style.display='';
+  const now=Date.now(), t=scrub ?? now, C=WX.d.current;
+  const useNow = scrub===null;
+  const w = useNow ? {code:C.weather_code,temp:C.temperature_2m,wind:C.wind_speed_10m,dir:C.wind_direction_10m}
+                   : wxAt(t);
+  const [dk,kind]=WMO(w.code), desc=LG().wmo[dk], night=nightFactor(t)>0.5;
+  const s=sunTimes(t), sea=LIVE.current||{};
+  const stat=(l,v)=>`<div class="st"><span>${l}</span><b>${v}</b></div>`;
+  const arrow=`<span class="warr" style="transform:rotate(${(w.dir+180)%360}deg)">↑</span>`;
+  // weather block next to the water level
+  mini.style.display = '';
+  document.getElementById('wxLbl').textContent = useNow ? T('wxNow') : T('wxAt',{t:hm(t)});
+  document.getElementById('wxVal').textContent = Math.round(w.temp)+'°';
+  document.getElementById('wxIco').innerHTML = wxIcon(kind, night, 56);
+  mini.title = desc;
+  box.innerHTML = `
+    <div class="wx-now">
+      ${wxIcon(kind, night, 64)}
+      <div>
+        <div class="lbl">${useNow?T('wxNow'):T('wxAt',{t:hm(t)})}</div>
+        <div class="wx-t">${Math.round(w.temp)}°</div>
+        <div class="wx-d">${desc}${useNow?' · '+T('feels',{v:Math.round(C.apparent_temperature)}):''}</div>
+      </div>
+    </div>
+    <div class="wx-grid">
+      ${stat(T('wind'), `${Math.round(w.wind)} km/h ${arrow} ${compass(w.dir)}`)}
+      ${useNow ? stat(T('gusts'), Math.round(C.wind_gusts_10m)+' km/h') : stat(T('rainP'), (w.rainP??0)+'%')}
+      ${stat(T('sea'), sea.sea_surface_temperature!=null ? sea.sea_surface_temperature.toFixed(1)+'°' : '—')}
+      ${stat(T('waves'), sea.wave_height!=null ? sea.wave_height.toFixed(1)+' m' : '—')}
+      ${useNow ? stat(T('hum'), C.relative_humidity_2m+'%') : stat(T('clouds'), w.cloud+'%')}
+      ${stat(T('uv'), useNow ? (C.uv_index??0).toFixed(0) : (s? WX.d.daily.uv_index_max[s.i].toFixed(0)+' '+T('max'):'—'))}
+      ${s ? stat(T('sunrise'), hm(s.sr)) + stat(T('sunset'), hm(s.ss)) : ''}
+    </div>`;
+}
+// daily weather for the table
+function wxDay(d0){
+  if (!WX.d) return null;
+  const i = WX.dt.indexOf(d0);
+  if (i<0) return null;
+  const D=WX.d.daily;
+  return {code:D.weather_code[i], max:D.temperature_2m_max[i], min:D.temperature_2m_min[i], rainP:D.precipitation_probability_max[i]};
+}
+
+/* =========================================================
+   4. TABLE
+   ========================================================= */
+function drawTable(){
+  const tb=document.getElementById('tbody'); tb.innerHTML='';
+  const today=dayStart(Date.now());
+  for (let i=0;i<7;i++){
+    const d0=dayStart(today,i), ex=extremes(d0,d0+86400000);
+    const cell = arr => arr.map(e=>`<span class="t-line">${hm(e.t)}<small>${m1(e.h)}</small></span>`).join('') || '—';
+    const tr=document.createElement('tr'); if(i===0) tr.className='today';
+    const w=wxDay(d0);
+    const wcell = w ? `<span class="wd">${wxIcon(WMO(w.code)[1],false,30)}<span>${Math.round(w.max)}° <small>${Math.round(w.min)}°</small>`
+                    + (w.rainP>=20?`<small class="rp">💧${w.rainP}%</small>`:'')+`</span></span>` : '—';
+    tr.innerHTML=`<td>${dateLbl(d0)} <small>${wdLbl(d0)}</small></td><td>${wcell}</td><td>${cell(ex.filter(e=>e.high))}</td><td>${cell(ex.filter(e=>!e.high))}</td>`;
+    tb.appendChild(tr);
+  }
+}
+
+/* =========================================================
+   5. STATUS CARD
+   ========================================================= */
+function drawStatus(){
+  const now=Date.now(), t = scrub ?? now, v=tideAt(t);
+  document.getElementById('levelVal').textContent = m1(v);
+  document.getElementById('levelLbl').textContent = scrub ? T('levelAt',{t:hm(t)}) : T('levelNow');
+  const rising = tideAt(t+10*60000) > v;
+  const tr=document.getElementById('trend');
+  tr.textContent = rising ? T('rising') : T('falling');
+  tr.className = 'chip'+(rising?'':' fall');
+  document.getElementById('lvlArrow').setAttribute('d', rising ? 'M24 16V4M19 9l5-5l5 5' : 'M24 4v12M19 11l5 5l5-5');
+  const nx = extremes(t, t+30*3600000)[0];
+  if (nx){
+    const mins=Math.round((nx.t-t)/60000);
+    document.getElementById('next').innerHTML =
+      T('next',{k:nx.high?T('high'):T('low'), t:hm(nx.t), h:m1(nx.h), hh:Math.floor(mins/60), mm:mins%60});
+  }
+  const d=VN(now);
+  document.getElementById('clock').textContent =
+    `${wdLbl(now)}, ${dateLbl(now)} · ${hm(now)}`;
+}
+
+/* =========================================================
+   6. SCENE — WebGL water shader over the painting
+   The painting (img/beach.webp) shows low tide (~1.2 m).
+   The shader moves the painted sea, draws new water over the
+   sand when the tide is higher, foam, wet sand and sparkles.
+   ========================================================= */
+const $ = id => document.getElementById(id);
+const SHORE = [[-10,608],[0,607],[100,591],[200,567],[300,548],[400,512],[500,497],[600,475],
+               [700,458],[800,449],[900,439],[1000,425],[1100,396],[1200,386],[1260,370],[1390,360]];
+const ART_LEVEL = 1.2;     // tide height (m) the painting shows
+const PX_PER_M  = 42;      // how far the water climbs the beach per metre (front of the beach)
+// where water may go (everything except the rocks), same shape as before
+const WATER_AREA = 'M0 340 H1376 V330 L1265 360 L1180 420 L1100 455 L960 478 L890 515 L740 560 L690 600 L660 768 H0 Z';
+
+const VERT = `attribute vec2 a; varying vec2 vUv;
+void main(){ vUv = vec2(a.x*0.5+0.5, 0.5-a.y*0.5); gl_Position = vec4(a,0.0,1.0); }`;
+
+const FRAG = `precision highp float;
+varying vec2 vUv;
+uniform sampler2D uImg, uMask;
+uniform float uTime, uShift, uNight, uDay, uRising, uCloud, uRain, uWind, uFog, uFlash;
+uniform vec2 uShore[16];
+const vec2 IMG = vec2(1376.0, 768.0);
+const float HOR = 358.0;
+
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x), mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x), f.y); }
+float fbm(vec2 p){ float v=0.0, a=0.5; for(int i=0;i<4;i++){ v+=a*noise(p); p*=2.03; a*=0.5; } return v; }
+float shoreY(float x){
+  float y = uShore[0].y;
+  for(int i=0;i<15;i++){
+    vec2 a=uShore[i], b=uShore[i+1];
+    if (x>=a.x && x<=b.x) y = mix(a.y, b.y, (x-a.x)/(b.x-a.x));
+  }
+  return y;
+}
+float rainLayer(vec2 p, float w, float speed){
+  vec2 q = vec2(p.x + p.y*(0.12+0.4*uWind), p.y);           // slanted by the wind
+  float cx = floor(q.x/w);
+  float h = hash(vec2(cx, w));
+  float y = q.y/(w*9.0) - uTime*speed*(0.7+0.6*h) + h*13.0;
+  float on = step(0.6, hash(vec2(cx, floor(y))));
+  float f = fract(y), xf = fract(q.x/w);
+  return on * smoothstep(0.5,0.1,abs(xf-0.5)) * smoothstep(0.0,0.08,f) * smoothstep(0.5,0.15,f);
+}
+vec3 img(vec2 p){ return texture2D(uImg, clamp(p,vec2(0.0),IMG-1.0)/IMG).rgb; }
+
+void main(){
+  vec2 p = vec2(vUv.x*IMG.x, 34.0 + vUv.y*700.0);
+  vec3 col = img(p);
+  float m = texture2D(uMask, p/IMG).r;
+  float x = p.x, t = uTime;
+  float persp = 1.0 - 0.55*x/IMG.x;
+  float sy = shoreY(x);
+  // waves run up the beach and back (swash)
+  float swash = (0.5+0.5*sin(t*0.7 + x*0.004)) * 11.0*persp*(1.0+0.8*uWind) + (noise(vec2(x*0.02, t*0.4))-0.5)*4.0;
+  float ny = sy + uShift*persp + swash;          // current water edge
+  float dy = p.y - HOR;                           // depth below horizon (bigger = closer)
+
+  if (dy > 1.0 && p.y < ny && m > 0.5){
+    float k = clamp(dy/300.0, 0.04, 1.2);          // perspective scale
+    float dist = 300.0/(dy+15.0);                  // "distance" to the viewer
+    // gentle distortion of the painted water
+    vec2 off = vec2(fbm(vec2(x*0.008/k, dist*3.0 - t*0.5)) - 0.5,
+                    fbm(vec2(x*0.011/k + 7.0, dist*3.0 - t*0.45)) - 0.5) * vec2(9.0, 4.0) * k * (1.0+1.6*uWind);
+    if (p.y < sy - 2.0){
+      col = img(vec2(p.x + off.x, min(p.y + off.y, sy - 4.0)));
+    } else {                                       // new water over the sand
+      vec3 sand = img(p + off*1.6);
+      float d = clamp((ny - p.y)/55.0, 0.0, 1.0);
+      vec3 sea = vec3(0.67, 0.80, 0.81);
+      col = mix(sand*vec3(0.86,0.95,1.0), sea, 0.40 + 0.42*d);
+      col += (noise(vec2(x*0.02, p.y*0.9)) - 0.5)*0.05;       // pencil streaks
+    }
+    // rows of waves moving towards the viewer
+    float phase = dist*7.0 + t*0.9 + fbm(vec2(x*0.004, dist))*3.0;
+    float crest = smoothstep(0.90-0.10*uWind, 1.0, sin(phase)) * smoothstep(5.0, 60.0, dy);
+    col = mix(col, vec3(0.97), 0.28*crest);
+    // foam at the edge + lacy foam behind it
+    float e = ny - p.y;
+    float foam = smoothstep(16.0, 2.0, e) * (0.55 + 0.45*fbm(vec2(x*0.05 - t*0.4, p.y*0.2)));
+    float lace = smoothstep(48.0, 8.0, e) * smoothstep(0.60, 0.70, fbm(vec2(x*0.06 + t*0.15, p.y*0.25)));
+    col = mix(col, vec3(0.98,0.98,0.96), clamp(foam*0.9 + lace*0.6, 0.0, 1.0));
+    col = mix(col, vec3(0.30,0.30,0.36), smoothstep(1.6, 0.0, abs(e-1.0))*0.4);   // ink line
+    // sparkles far out
+    if (dy < 170.0){
+      float sp = noise(vec2(x*0.22, dy*1.4) + vec2(t*0.6, 0.0));
+      col += smoothstep(0.86, 0.96, sp) * (0.5+0.5*sin(t*3.0 + x*0.7)) * 0.55 * (1.0 - dy/170.0) * (1.0-uCloud);
+    }
+  } else if (m > 0.5 && p.y >= ny && p.y > sy - 4.0){
+    // wet sand left behind (wider when the tide is falling)
+    float wetW = mix(30.0, 9.0, uRising);
+    float w = 1.0 - smoothstep(0.0, wetW, p.y - ny);
+    col *= 1.0 - 0.14*w;
+  }
+  // weather: clouds, fog, rain, lightning
+  float lum = dot(col, vec3(0.3,0.59,0.11));
+  float sky = 1.0 - smoothstep(HOR-30.0, HOR+10.0, p.y);
+  float cl = fbm(vec2(p.x*0.004 - t*0.02, p.y*0.012));
+  col = mix(col, vec3(lum)*vec3(0.92,0.94,0.98), uCloud*0.55);
+  col = mix(col, col*(0.72+0.4*cl), uCloud*sky*0.8);
+  col *= 1.0 - 0.12*uCloud - 0.22*uRain;
+  col = mix(col, vec3(0.85,0.86,0.88), uFog*(0.25 + 0.45*(1.0 - smoothstep(0.0, 260.0, abs(p.y-HOR)))));
+  float rn = rainLayer(p, 3.0, 9.0) + 0.7*rainLayer(p + 31.0, 5.0, 13.0);
+  col = mix(col, vec3(0.88,0.90,0.94), clamp(rn,0.0,1.0)*0.45*uRain);
+  col += uFlash*0.45;
+  // time of day
+  col = mix(col, col*vec3(0.33,0.40,0.62), uNight*0.8);
+  col *= 1.0 + 0.06*uDay;
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+const GL = { ok:false };
+function initGL(){
+  const canvas = $('gl');
+  const gl = canvas.getContext('webgl', {antialias:false, premultipliedAlpha:false});
+  if (!gl) return;
+  const sh = (type, src) => { const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s);
+    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog,'a'); gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+  const U = n => gl.getUniformLocation(prog,n);
+  GL.u = {time:U('uTime'), shift:U('uShift'), night:U('uNight'), day:U('uDay'), rising:U('uRising'),
+         cloud:U('uCloud'), rain:U('uRain'), wind:U('uWind'), fog:U('uFog'), flash:U('uFlash')};
+  gl.uniform2fv(U('uShore'), new Float32Array(SHORE.flat()));
+  const tex = (unit, source) => { const t=gl.createTexture(); gl.activeTexture(gl.TEXTURE0+unit);
+    gl.bindTexture(gl.TEXTURE_2D,t);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
+    for (const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],
+                         [gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])
+      gl.texParameteri(gl.TEXTURE_2D,k,v); };
+  // mask texture: white where water is allowed (not on the rocks)
+  const mc = document.createElement('canvas'); mc.width=1376; mc.height=768;
+  const mx = mc.getContext('2d'); mx.fillStyle='#000'; mx.fillRect(0,0,1376,768);
+  mx.fillStyle='#fff'; mx.fill(new Path2D(WATER_AREA));
+  tex(1, mc); gl.uniform1i(U('uMask'),1);
+  const im = new Image();
+  im.onload = () => {
+    tex(0, im); gl.uniform1i(U('uImg'),0);
+    GL.gl = gl; GL.canvas = canvas; GL.ok = true;
+    resizeGL(); canvas.style.opacity = 1;
+  };
+  // data: copy works when the page is opened as a file; on a web server the normal file works too
+  im.src = window.BEACH_SRC || 'img/beach.webp';
+}
+function resizeGL(){
+  if (!GL.ok) return;
+  const s = Math.min(2, Math.max(0.75, $('hero').clientWidth*(window.devicePixelRatio||1)/1376));
+  GL.canvas.width = Math.round(1376*s); GL.canvas.height = Math.round(700*s);
+  GL.gl.viewport(0,0,GL.canvas.width,GL.canvas.height);
+}
+addEventListener('resize', resizeGL);
+try { initGL(); } catch(e){ console.warn('WebGL water disabled:', e); }
+
+(function(){ // stars (fixed random)
+  let seed=5; const rnd=()=> (seed=(seed*9301+49297)%233280)/233280;
+  for(let i=0;i<60;i++) svgEl('circle',{cx:rnd()*1376,cy:40+rnd()*290,r:rnd()*1.6+0.5,fill:'#fff8e6'},$('stars'));
+})();
+
+// weather effect state (moves smoothly towards the forecast)
+const WXS = {cloud:0, rain:0, wind:0.2, fog:0, flash:0, storm:false};
+const DEMO = new URLSearchParams(location.search).get('weather');   // ?weather=rain|storm|cloudy|fog|windy|clear
+function updateWeatherFx(t){
+  const tgt = {cloud:0, rain:0, wind:0.2, fog:0}; let kind='sun';
+  const w = wxAt(t);
+  if (w){ kind = WMO(w.code)[1];
+    tgt.cloud = w.cloud/100;
+    tgt.rain  = kind==='storm' ? 1 : kind==='rain' ? Math.min(1, 0.45 + w.rain/4) : kind==='drizzle' ? 0.3 : Math.min(1, w.rain/4);
+    tgt.wind  = Math.min(1, w.wind/40);
+    tgt.fog   = kind==='fog' ? 1 : 0; }
+  if (DEMO){ Object.assign(tgt, {clear:{cloud:0,rain:0,wind:0.15,fog:0}, cloudy:{cloud:0.9,rain:0,wind:0.3,fog:0},
+      rain:{cloud:0.9,rain:0.7,wind:0.4,fog:0}, storm:{cloud:1,rain:1,wind:1,fog:0},
+      fog:{cloud:0.6,rain:0,wind:0.1,fog:1}, windy:{cloud:0.3,rain:0,wind:1,fog:0}}[DEMO] || {}); kind = DEMO==='storm'?'storm':kind; }
+  for (const k in tgt) WXS[k] += (tgt[k]-WXS[k])*0.03;
+  WXS.storm = kind==='storm';
+  if (WXS.storm && Math.random() < 0.004) WXS.flash = 1;
+  WXS.flash *= 0.86;
+}
+
+function scene(ts){
+  const now=Date.now(), t = scrub ?? now;
+  const level = tideAt(t);
+  const rising = tideAt(t+600000) > level;
+  const d=VN(t), hour=d.getUTCHours()+d.getUTCMinutes()/60;
+  const nf = nightFactor(t);                                  // night 0..1 (real sunrise/sunset)
+  updateWeatherFx(t);
+  const dayBright = (hour>=8 && hour<16 ? Math.sin((hour-8)/8*Math.PI) : 0) * (1-WXS.cloud);
+
+  if (GL.ok){
+    const gl=GL.gl, u=GL.u;
+    gl.uniform1f(u.time, ts/1000);
+    gl.uniform1f(u.shift, Math.max(0, level-ART_LEVEL)*PX_PER_M);
+    gl.uniform1f(u.night, nf);
+    gl.uniform1f(u.day, dayBright);
+    gl.uniform1f(u.rising, rising?1:0);
+    gl.uniform1f(u.cloud, WXS.cloud); gl.uniform1f(u.rain, WXS.rain); gl.uniform1f(u.wind, WXS.wind);
+    gl.uniform1f(u.fog, WXS.fog);     gl.uniform1f(u.flash, WXS.flash);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  $('stars').setAttribute('opacity', (nf*(1-WXS.cloud)).toFixed(2));
+  $('moonGlow').setAttribute('opacity', (0.55*nf*(1-WXS.cloud)).toFixed(2));
+  $('gull').style.opacity = (1-WXS.rain).toFixed(2);       // seagulls hide from the rain
+  $('lights').setAttribute('opacity', Math.max(0.15,nf).toFixed(2));
+  $('lighthouse').setAttribute('r', nf>0.2 ? 5+4*Math.max(0,Math.sin(ts/500)) : 4);
+  $('hero').classList.toggle('night', nf>0.5);
+
+  // seagull glides across the sky every 32 s
+  const T=32000, f=(ts%T)/T;
+  const gx = -60 + f*1500, gy = 210 + 45*Math.sin(f*Math.PI*2.2);
+  const flap = Math.sin(ts/170), up = -18*flap;
+  $('gull').setAttribute('transform',`translate(${gx} ${gy}) scale(1.25)`);
+  $('wingL').setAttribute('d',`M-2 0 C -8 ${up-4} -22 ${up-6} -34 ${up+4} C -22 ${up*0.4+2} -10 3 -2 2 Z`);
+  $('wingR').setAttribute('d',`M4 0 C 10 ${up-6} 24 ${up-8} 36 ${up+2} C 24 ${up*0.4+2} 12 3 4 2 Z`);
+
+  requestAnimationFrame(scene);
+}
+
+/* =========================================================
+   7. INIT
+   ========================================================= */
+function refresh(){ drawChart(); drawStatus(); drawWeather(); }
+document.getElementById('miniWx').onclick = () => document.getElementById('wx').scrollIntoView({behavior:'smooth', block:'center'});
+function drawAll(){ drawDays(); drawTable(); drawSource(); refresh(); }
+
+/* language switch */
+function applyLang(){
+  document.documentElement.lang = LANG;
+  document.title = LG().title;
+  document.querySelectorAll('[data-i]').forEach(el => el.innerHTML = T(el.dataset.i));
+  document.querySelectorAll('.lang button').forEach(b => b.classList.toggle('on', b.dataset.lang===LANG));
+}
+document.querySelectorAll('.lang button').forEach(b => b.onclick = () => {
+  LANG = b.dataset.lang; localStorage.setItem('vt-lang', LANG); applyLang(); drawAll();
+});
+applyLang();
+drawAll();                                   // show estimate at once…
+loadLive().then(ok => { if (ok) drawAll(); });   // …then switch to live data
+loadWeather().then(ok => { if (ok) drawAll(); });
+setInterval(()=>{ loadWeather().then(ok => { if (ok) drawAll(); }); }, 3600000);
+setInterval(()=>{ if(scrub===null) refresh(); }, 30000);
+setInterval(()=>{ loadLive().then(ok => { if (ok) drawAll(); }); }, 3*3600000);
+requestAnimationFrame(scene);
+</script>
+<script>
+// installable app: the service worker keeps a copy of the page for offline use
+if ('serviceWorker' in navigator && location.protocol !== 'file:')
+  navigator.serviceWorker.register('sw.js').catch(e => console.warn('Offline mode unavailable', e));
+</script>
+</body>
+</html>

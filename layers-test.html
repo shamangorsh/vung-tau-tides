@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Layers test · 2.5D sea</title>
+<style>
+  html,body{margin:0;height:100%;background:#2b2420;overflow:hidden;font-family:Nunito,system-ui,sans-serif}
+  canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+  .panel{position:fixed;left:12px;bottom:12px;color:#fff;background:rgba(30,24,20,.6);padding:10px 14px;border-radius:12px;
+         font-size:13px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;max-width:calc(100vw - 52px)}
+  .panel label{display:flex;align-items:center;gap:8px;white-space:nowrap}
+  .panel input[type=range]{width:150px}
+  .panel b{min-width:44px;display:inline-block}
+  .panel button{font:inherit;border:0;border-radius:8px;padding:4px 10px;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="top"></canvas>
+<div class="panel">
+  <label>Tide <input type="range" id="tide" min="0.3" max="4.2" step="0.05" value="2.5"> <b id="tideV"></b></label>
+  <label><input type="checkbox" id="auto" checked> auto tide (fast demo)</label>
+  <label>Night <input type="range" id="night" min="0" max="1" step="0.01" value="0"></label>
+  <button id="ios">Allow tilt</button>
+</div>
+<script>
+/* ============================================================
+   2.5D beach: background + water shader (WebGL),
+   gull, crab and rocks on top (2D canvas).
+   Picture space = 1376 x 768 (the art is 2752 x 1536, 2x).
+   ============================================================ */
+const PW = 1376, PH = 768;
+const HORIZON = 359;                 // sea meets sky (picture px)
+const SKY_DEPTH = 0.12, MAX_SHIFT = 0.035, ROCK_FOOT = 0.80;
+// where the water meets the sand in the painting (traced along the foam edge)
+const SHORE = [[-20,620],[0,618],[80,606],[160,588],[240,570],[320,552],[360,540],[400,522],[460,512],
+               [520,505],[560,486],[640,476],[720,462],[800,453],[880,446],[960,421],[1040,410],
+               [1120,395],[1200,387],[1250,372],[1290,361],[1400,359]];
+const ART_LEVEL = 1.2;               // tide (m) the painting shows
+const PX_PER_M  = 42;                // how far the water climbs the beach per metre (picture px)
+
+const depthAt = v => v <= HORIZON/PH ? SKY_DEPTH
+  : SKY_DEPTH + (1 - SKY_DEPTH) * Math.pow((v - HORIZON/PH) / (1 - HORIZON/PH), 1.3);
+
+/* ---------- shaders ---------- */
+const VERT = `attribute vec2 a; void main(){ gl_Position = vec4(a,0.0,1.0); }`;
+const FRAG = `precision highp float;
+uniform sampler2D uImg;
+uniform vec2 uOff;        // picture top-left on screen (device px, from top-left)
+uniform float uScale;     // device px per picture px
+uniform float uViewH;     // canvas height (device px)
+uniform float uPar;       // parallax shift at depth 1 (picture px)
+uniform float uTime, uShift, uNight, uRising;
+uniform vec2 uShore[22];
+const vec2 IMG = vec2(${PW}.0, ${PH}.0);
+const float HOR = ${HORIZON}.0;
+
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x), mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x), f.y); }
+float fbm(vec2 p){ float v=0.0, a=0.5; for(int i=0;i<4;i++){ v+=a*noise(p); p*=2.03; a*=0.5; } return v; }
+float shoreY(float x){
+  float y = uShore[0].y;
+  for(int i=0;i<21;i++){ vec2 a=uShore[i], b=uShore[i+1];
+    if (x>=a.x && x<=b.x) y = mix(a.y, b.y, (x-a.x)/(b.x-a.x)); }
+  return y;
+}
+float shoreYAt(float x){ return shoreY(x); }
+float depthAt(float y){
+  float v = y/IMG.y, h = HOR/IMG.y;
+  return v <= h ? ${SKY_DEPTH} : ${SKY_DEPTH} + ${1-SKY_DEPTH} * pow((v-h)/(1.0-h), 1.3);
+}
+vec3 img(vec2 p){ return texture2D(uImg, clamp(p, vec2(0.5), IMG-0.5)/IMG).rgb; }
+vec3 sandAt(vec2 p){
+  // below the painted shoreline: the painted sand. Above it (where the painting had sea):
+  // sand drawn by code, so no painted foam or water shows when the tide is low
+  float sy = shoreYAt(p.x);
+  vec3 painted = img(p);
+  float g = noise(p*0.9)*0.5 + noise(p*0.23)*0.5;                     // sand grain
+  float streak = smoothstep(0.80, 0.9, noise(vec2(p.x*0.02, p.y*0.6)));  // a few pencil streaks
+  vec3 code = vec3(0.80, 0.69, 0.60) * (0.95 + 0.08*g) - streak*0.06;
+  return mix(code, painted, smoothstep(sy + 10.0, sy + 44.0, p.y));
+}
+
+void main(){
+  vec2 frag = vec2(gl_FragCoord.x, uViewH - gl_FragCoord.y);
+  vec2 s = (frag - uOff) / uScale;                  // screen point in picture px
+  vec2 p = vec2(s.x - uPar*depthAt(s.y), s.y);       // 2.5D: each row shifts by its depth
+  vec3 col = img(p);
+  float x = p.x, t = uTime;
+  float persp = 1.0 - 0.55*x/IMG.x;
+  float sy = shoreY(x);
+  float swash = (0.5+0.5*sin(t*0.45 + x*0.003)) * 7.0*persp + (noise(vec2(x*0.015, t*0.25))-0.5)*2.5;
+  float ny = sy + uShift*persp + swash;              // water edge now
+  float dy = p.y - HOR;
+
+  if (dy > 0.0 && p.y < ny){
+    float k = clamp(dy/300.0, 0.04, 1.2);
+    float dist = 300.0/(dy+15.0);
+    vec2 off = vec2(fbm(vec2(x*0.008/k, dist*3.0 - t*0.5)) - 0.5,
+                    fbm(vec2(x*0.011/k + 7.0, dist*3.0 - t*0.45)) - 0.5) * vec2(9.0, 4.0) * k;
+    // 1) the painted, stylised sea, gently moving (kept away from the painted foam line;
+    //    where the sea is thin, e.g. on the right, the gap shrinks so we never sample the sky)
+    float gap = min(50.0, (sy - HOR)*0.45);
+    vec3 painted = img(vec2(p.x + off.x, max(HOR + 2.0, min(p.y + off.y, sy - gap))));
+    // 2) near the beach: smooth water in the painting's colours (no copied pixels -> no stripes)
+    float v = clamp(dy/(IMG.y-HOR), 0.0, 1.0);
+    vec3 base = mix(vec3(0.68,0.76,0.80), vec3(0.62,0.79,0.81), smoothstep(0.15, 0.6, v));
+    base *= 0.95 + 0.09*fbm(vec2(x*0.008/k + t*0.04, dist*2.0 - t*0.08));
+    base = mix(base, vec3(0.42,0.49,0.56), smoothstep(0.80, 0.88, noise(vec2(x*0.03/k - t*0.2, dist*50.0)))*0.15);  // pencil strokes
+    float e = ny - p.y;                                        // px above the water edge
+    vec3 sandUnder = sandAt(p + off*1.5) * vec3(0.86, 0.95, 1.0);
+    vec3 near = mix(base, sandUnder, smoothstep(50.0, 0.0, e) * 0.42);   // shallow: sand shows through
+    col = mix(painted, near, smoothstep(sy - gap*1.7, sy - gap, p.y));
+    // rows of waves coming in (soft)
+    float phase = dist*7.0 + t*0.9 + fbm(vec2(x*0.004, dist))*3.0;
+    float crest = smoothstep(0.90, 1.0, sin(phase)) * smoothstep(5.0, 60.0, dy);
+    col = mix(col, vec3(0.97), 0.24*crest);
+    // foam at the edge + lacy foam behind it
+    float foam = smoothstep(14.0, 2.0, e) * (0.55 + 0.45*fbm(vec2(x*0.05 - t*0.3, p.y*0.2)));
+    float lace = smoothstep(44.0, 8.0, e) * smoothstep(0.60, 0.70, fbm(vec2(x*0.06 + t*0.12, p.y*0.25)));
+    col = mix(col, vec3(0.98,0.98,0.96), clamp(foam*0.85 + lace*0.5, 0.0, 1.0));
+    col = mix(col, vec3(0.30,0.30,0.36), smoothstep(1.6, 0.0, abs(e-1.0))*0.35);   // ink line
+    if (dy < 170.0){                                           // sparkles far out
+      float sp = noise(vec2(x*0.22, dy*1.4) + vec2(t*0.6, 0.0));
+      col += smoothstep(0.86, 0.96, sp) * (0.5+0.5*sin(t*3.0 + x*0.7)) * 0.5 * (1.0 - dy/170.0);
+    }
+  } else if (dy > 0.0){
+    col = sandAt(p);
+    // wet sand: dark band behind the water, wider when the tide is going out,
+    // with a soft shine of the sky right next to the water
+    float d = p.y - ny;
+    float wetW = mix(70.0, 26.0, uRising) * (0.6 + 0.4*persp);
+    float wet = 1.0 - smoothstep(0.0, wetW, d);
+    col *= 1.0 - 0.17*wet*(0.85 + 0.15*noise(vec2(x*0.05, p.y*0.3)));
+    float shine = (1.0 - smoothstep(0.0, 12.0, d)) * smoothstep(0.45, 0.75, noise(vec2(x*0.03 - t*0.1, p.y*0.5)));
+    col = mix(col, vec3(0.86,0.85,0.88), shine*0.25);
+  }
+  col = mix(col, col*vec3(0.33,0.40,0.62), uNight*0.8);
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+/* ---------- setup ---------- */
+const $ = id => document.getElementById(id);
+const IMG = {};
+const load = (k, src) => new Promise(r => { const i = new Image(); i.onload = () => { IMG[k] = i; r(); }; i.src = src; });
+
+const glc = $('gl'), gl = glc.getContext('webgl', {antialias:false});
+const top2 = $('top'), ctx = top2.getContext('2d');
+let U, W, H, dpr, S, ox, oy;
+
+function initGL(){
+  const sh = (type, src) => { const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s);
+    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog,'a'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+  const u = n => gl.getUniformLocation(prog, n);
+  U = {off:u('uOff'), scale:u('uScale'), viewH:u('uViewH'), par:u('uPar'), time:u('uTime'),
+       shift:u('uShift'), night:u('uNight'), rising:u('uRising')};
+  gl.uniform2fv(u('uShore'), new Float32Array(SHORE.flat()));
+  const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, IMG.bg);
+  for (const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],
+                       [gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D,k,v);
+  gl.uniform1i(u('uImg'), 0);
+}
+function resize(){
+  dpr = Math.min(2, devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  for (const c of [glc, top2]) { c.width = Math.round(W*dpr); c.height = Math.round(H*dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  gl.viewport(0, 0, glc.width, glc.height);
+  S = Math.max(W * (1 + 2*MAX_SHIFT) / PW, H / PH);     // screen px per picture px (cover + room to shift)
+  ox = (W - PW*S) / 2; oy = (H - PH*S) / 2;
+}
+addEventListener('resize', resize);
+
+/* ---------- input ---------- */
+let tx = 0, cx = 0;
+addEventListener('pointermove', e => { if (!e.target.closest('.panel')) tx = e.clientX / innerWidth - 0.5; });
+addEventListener('deviceorientation', e => { if (e.gamma != null) tx = Math.max(-0.5, Math.min(0.5, e.gamma / 40)); });
+$('ios').onclick = () => { if (window.DeviceOrientationEvent?.requestPermission) DeviceOrientationEvent.requestPermission(); $('ios').remove(); };
+const shiftPx = depth => -cx * 2 * depth * MAX_SHIFT * W;   // screen px
+
+/* ---------- loop ---------- */
+let lastLevel = 2.5;
+function frame(ts){
+  cx += (tx - cx) * 0.06;
+  // tide: slider, or a fast demo cycle (one full tide every 90 s)
+  if ($('auto').checked) $('tide').value = (2.25 + 1.9*Math.sin(ts/90000*2*Math.PI)).toFixed(2);
+  const level = +$('tide').value; $('tideV').textContent = level.toFixed(1)+' m';
+  const rising = level >= lastLevel; lastLevel = level;
+  const night = +$('night').value;
+
+  gl.uniform2f(U.off, ox*dpr, oy*dpr);
+  gl.uniform1f(U.scale, S*dpr);
+  gl.uniform1f(U.viewH, glc.height);
+  gl.uniform1f(U.par, shiftPx(1) / S);
+  gl.uniform1f(U.time, ts/1000);
+  gl.uniform1f(U.shift, (level - ART_LEVEL) * PX_PER_M);
+  gl.uniform1f(U.night, night);
+  gl.uniform1f(U.rising, rising ? 1 : 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.filter = night > 0.01 ? `brightness(${1-0.55*night}) saturate(${1-0.3*night})` : 'none';
+  // gull in the sky
+  const g = IMG.gull, gw = Math.max(80, Math.min(170, W*0.10)), gh = gw*g.height/g.width;
+  const f = (ts % 13000) / 13000;
+  const gx = -gw + f*(W + 2*gw) + shiftPx(0.3), gy = H*0.16 + Math.sin(f*Math.PI*3)*H*0.03;
+  ctx.save(); ctx.translate(gx + gw/2, gy + gh/2); ctx.rotate(Math.sin(ts/900)*0.07);
+  ctx.drawImage(g, -gw/2, -gh/2, gw, gh); ctx.restore();
+  // crab on dry sand (moves with the sand under it)
+  const c = IMG.crab, cw = Math.max(48, Math.min(115, W*0.07)), chh = cw*c.height/c.width;
+  const cyPic = 0.88, cyScr = oy + cyPic*PH*S - chh;
+  const walk = Math.sin(ts/2600)*W*0.05, step = Math.sin(ts/90)*1.2;
+  ctx.drawImage(c, W*0.34 + walk + shiftPx(depthAt(cyPic)), cyScr + step, cw, chh);
+  // rocks + palm, glued to the sand at their feet
+  ctx.drawImage(IMG.rocks, ox + shiftPx(depthAt(ROCK_FOOT)), oy, PW*S, PH*S);
+  ctx.filter = 'none';
+  requestAnimationFrame(frame);
+}
+
+Promise.all([
+  load('bg', 'img/layers/background.webp?v=2'), load('rocks', 'img/layers/rocks.webp'),
+  load('gull', 'img/layers/gull.webp'), load('crab', 'img/layers/crab.webp?v=3'),
+]).then(() => { initGL(); resize(); requestAnimationFrame(frame); })
+  .catch(e => console.error(e));
+$('tide').oninput = () => { $('auto').checked = false; };
+</script>
+</body>
+</html>
