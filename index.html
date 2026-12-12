@@ -26,7 +26,7 @@
 
   /* ---------- hero scene ---------- */
   /* the picture takes the space that is left, so the whole chart fits on the first screen (laptop, TV) */
-  .hero{position:relative;width:100%;height:clamp(320px, calc(100vh - 252px), 51vw);min-height:320px;overflow:hidden}
+  .hero{--h1:clamp(28px,4.4vw,46px);position:relative;width:100%;height:clamp(320px, calc(100vh - 252px), 51vw);min-height:320px;overflow:hidden}
   .hero canvas, .hero #fallback{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover;object-position:50% 60%}
   @media (min-height:860px){ .hero{height:clamp(320px, calc(100vh - 320px), 51vw)} }
   /* things on top of the picture: they only slide, so the browser never has to repaint them */
@@ -41,24 +41,24 @@
   .hero::after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:62px;
     background:linear-gradient(to bottom,rgba(244,235,221,0),var(--paper) 90%)}
   .hero-title{position:absolute;left:32px;top:30px;color:#4a3a2e;text-shadow:0 1px 0 rgba(255,255,255,.5)}
-  .hero-title h1{margin:0;line-height:1.1;font-family:"Itim",cursive;font-size:clamp(28px,4.4vw,46px);font-weight:400;letter-spacing:.5px}
+  .hero-title h1{margin:0;line-height:1.1;font-family:"Itim",cursive;font-size:var(--h1);font-weight:400;letter-spacing:.5px}
   .hero-title p{margin:5px 0 0;font-size:18px;font-weight:600;opacity:.92}
   .hero.night .hero-title{color:#fdf3e1;text-shadow:0 2px 10px rgba(0,0,0,.45)}
-  /* water level and weather, half see-through, on the sky */
-  .metrics{position:absolute;right:24px;top:24px;z-index:3;display:flex;gap:12px}
-  .metric{display:grid;grid-template-columns:auto auto;justify-content:start;align-items:center;column-gap:8px;text-align:left;
-    margin:0;padding:8px 18px 10px 14px;border:1.5px solid rgba(255,250,238,.55);border-radius:20px;background:rgba(251,246,236,.58);color:var(--ink);font:inherit;transition:background .6s}
+  /* water level and weather, half see-through, on the sky; as high as the title and the date together */
+  .metrics{position:absolute;right:24px;top:calc(30px + var(--h1)*.16);height:max(59px, calc(var(--h1)*.94 + 20px));z-index:3;display:flex;gap:10px}
+  .metric{display:grid;grid-template-columns:auto auto;justify-content:start;align-content:center;align-items:center;column-gap:6px;text-align:left;box-sizing:border-box;
+    margin:0;padding:0 14px 1px 10px;border:1.5px solid rgba(255,250,238,.55);border-radius:16px;background:rgba(251,246,236,.58);color:var(--ink);font:inherit;transition:background .6s}
   .hero.night .metric{background:rgba(251,246,236,.70)}
   button.metric{cursor:pointer}
-  .metric .lbl{grid-column:1 / -1;font-size:14px;font-weight:600;color:#5d4d3c}
-  .metric .mi{display:grid;place-items:center;width:44px;height:44px}
-  .metric .mi svg{width:44px;height:44px}
+  .metric .lbl{grid-column:1 / -1;font-size:13px;line-height:16px;font-weight:600;color:#5d4d3c}
+  .metric .mi{display:grid;place-items:center;width:34px;height:34px}
+  .metric .mi svg{width:34px;height:34px}
   #wxIco svg{transform:translateY(3px)}   /* the cloud sits higher in its box than the water icon */
-  .metric .val{font-family:"Itim",cursive;font-size:40px;line-height:1}
+  .metric .val{font-family:"Itim",cursive;font-size:32px;line-height:1}
   @media (max-width:760px){
     .hero{height:85vw;max-height:62vh}
     .hero-title{left:20px;top:12px} .hero-title p{font-size:15px;margin-top:2px}
-    .metrics{left:16px;right:auto;top:76px;gap:8px}
+    .metrics{left:16px;right:auto;top:76px;height:auto;gap:8px}
     .metric{padding:3px 12px 3px 8px;border-radius:14px;column-gap:4px}
     .metric .lbl{display:none} .metric .mi,.metric .mi svg{width:28px;height:28px} .metric .val{font-size:23px}
   }
@@ -1052,6 +1052,7 @@ function resizeScene(){
   const k = Math.max(w/1376, h/700);
   Object.assign(VIEW, {k, w: w/k, h: h/k, x: (1376 - w/k)/2, y: (700 - h/k)*0.6});
   VIEW.palm = Math.min(95, VIEW.y*0.75);
+  placeSand();
   $('stage').style.transform = `translate(${-VIEW.x*k}px,${-VIEW.y*k}px) scale(${k})`;
   ENV.t = null;
   if (!GL.ok) return;
@@ -1113,7 +1114,19 @@ function skyAt(t, nf){
   return {sun, moon, low: low*low*(3-2*low), light: nf > 0.6 ? [moon[0], 0.85*(nf-0.6)/0.4] : [sun[0], (0.75 + 0.55*low)*(1 - nf/0.6)]};
 }
 
-const CRAB = {s: null, v: 0, goal: 0};           // s: 0 = on the sand, 1 = on the small stone
+// the crab: x, y = its feet on the sand (picture px); s: 0 = on the sand, 1 = on the small stone
+const CRAB = {s: null, v: 0, goal: 0, x: 0, vx: 0, to: 0, wait: 0};
+const SAND = {a: 752, b: 985, y: 646, low: false};   // it walks here, between the water and the rocks (a..b, y = feet at a)
+function placeSand(){                             // in a low window (TV) the chart hides this sand: then it walks left of the stone
+  const end = 34 + VIEW.y + VIEW.h - 40/VIEW.k, low = end < 636;                // the chart card covers the last 40 px of the picture
+  Object.assign(SAND, low ? {a: 560, b: 745, y: end-12/VIEW.k, low} : {a: 752, b: 985, y: Math.min(646, end-12/VIEW.k), low});
+}
+const sandY = x => SAND.low ? SAND.y : Math.min(SAND.y, 646 - 14*(x-752)/233);
+function dryFrom(){                               // the first dry place on this way (the right end = all wet)
+  let x = SAND.a;
+  while (x < SAND.b && edgeAt(x-42, FRONT) > sandY(x)-24) x += 6;
+  return x;
+}
 let FRONT = null;                         // where the water edge is now (glides to the new tide)
 // change the page only when a value is really new
 const LAST = new Map();
@@ -1157,16 +1170,25 @@ function scene(ts){
   put('gullWings', 'transform', `translateX(${-132*[0,1,2,3,2,1][step]}px)`);   // 4 pictures: wings up … wings down
   const gx = -140 + f*1660, gy = 160 + VIEW.palm + 30*Math.sin(f*Math.PI*3) + (flaps ? -5*Math.cos(q/680*2*Math.PI) : -5);
   put('gull', 'transform', `translate(${gx.toFixed(1)}px,${(gy-34).toFixed(1)}px) rotate(${(3*Math.sin(ts/900)).toFixed(1)}deg)`);
-  // the crab walks on dry sand; when the water comes, it slowly walks up to the small stone
-  if (FRONT > 440) CRAB.goal = 1; else if (FRONT < 405) CRAB.goal = 0;
-  if (CRAB.s === null || ts < 5000){ CRAB.s = CRAB.goal; CRAB.v = 0; }     // start in the right place when the page opens
+  // the crab walks left and right on the dry sand and often rests; when the water comes, it slowly climbs the small stone
+  const dry = dryFrom();
+  if (dry > SAND.b-60) CRAB.goal = 1; else if (dry < SAND.b-100) CRAB.goal = 0;
+  if (CRAB.s === null || ts < 8000 && CRAB.s !== CRAB.goal && Math.abs(CRAB.s-CRAB.goal) > 0.9){ CRAB.s = CRAB.goal; CRAB.v = 0; }     // start in the right place when the page opens
   const want = Math.max(-0.06, Math.min(0.06, (CRAB.goal-CRAB.s)*0.6));       // top speed: about 18 seconds for the whole way
   CRAB.v += (want-CRAB.v)*Math.min(1, dt*1.6); CRAB.s += CRAB.v*dt;
-  const cs = CRAB.s, walk = Math.min(1, Math.abs(CRAB.v)/0.035), stay = Math.sin(ts/3800);
-  const sx = 590 + 30*stay, sy = Math.max(552, Math.min(640, edgeAt(sx+42, FRONT)+22));
+  if (CRAB.x < SAND.a-30 || CRAB.x > SAND.b+30) CRAB.x = CRAB.to = (Math.max(dry, SAND.a)+SAND.b)/2;       // first picture, or a new window size
+  if (CRAB.to < dry && dry < SAND.b){ CRAB.to = dry + 8; if (CRAB.x < dry) CRAB.wait = 0; }
+  CRAB.wait -= dt;
+  const go = CRAB.wait > 0 || CRAB.goal || CRAB.s > 0.03 ? 0 : Math.max(-24, Math.min(24, (CRAB.to-CRAB.x)*0.9));
+  CRAB.vx += (go-CRAB.vx)*Math.min(1, dt*3); CRAB.x += CRAB.vx*dt;
+  if (CRAB.wait <= 0 && Math.abs(CRAB.to-CRAB.x) < 2){                          // it came: rest, then go to the other side
+    const w = SAND.b - dry, r = Math.random()*0.3*w;
+    CRAB.to = CRAB.x > dry + w/2 ? dry + r : SAND.b - r; CRAB.wait = 1.5 + 3.5*Math.random();
+  }
+  const cs = Math.max(0, Math.min(1, CRAB.s)), walk = Math.min(1, Math.abs(CRAB.v)/0.035 + Math.abs(CRAB.vx)/16);
   const bz = (a,b,c) => a*(1-cs)*(1-cs) + 2*b*cs*(1-cs) + c*cs*cs;             // a soft curve from the sand to the stone
-  const cx = bz(sx, 745, 808 + 5*stay), cy = bz(sy, 588, 513) - 1.6*walk*Math.abs(Math.sin(ts/150)) + 0.5*Math.sin(ts/700);
-  put('crab', 'transform', `translate(${cx.toFixed(1)}px,${(cy-34).toFixed(1)}px) rotate(${(2.2*walk*Math.sin(ts/150) - 7*Math.sin(Math.PI*Math.max(0,Math.min(1,cs)))).toFixed(1)}deg)`);
+  const cx = bz(CRAB.x, SAND.low ? 770 : 850, 850 + 5*Math.sin(ts/3800)) - 42, cy = bz(sandY(CRAB.x), Math.min(610, SAND.y), 553) - 40 - 1.6*walk*Math.abs(Math.sin(ts/150)) + 0.4*Math.sin(ts/700);
+  put('crab', 'transform', `translate(${cx.toFixed(1)}px,${(cy-34).toFixed(1)}px) rotate(${(2.2*walk*Math.sin(ts/150)).toFixed(1)}deg)`);
   put('gull', 'filter', dim); put('crab', 'filter', dim);
 }
 // the film: 30 pictures a second, and it stops when nobody can see it (page scrolled down; a hidden tab stops by itself)
