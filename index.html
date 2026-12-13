@@ -32,7 +32,8 @@
   /* things on top of the picture: they only slide, so the browser never has to repaint them */
   .stage{position:absolute;left:0;top:0;width:1376px;height:700px;transform-origin:0 0;pointer-events:none}
   .stage > *{position:absolute;left:0;top:0}
-  #crab{width:84px;height:44px;object-fit:contain;transform-origin:42px 30px;will-change:transform}
+  #crab{width:85.66px;height:65.84px;overflow:hidden;transform-origin:42.6px 51.4px;will-change:transform}
+  #crabPose{position:absolute;left:0;top:0;width:685.28px;height:65.84px;max-width:none;will-change:transform}
   #gull{width:132px;height:151px;overflow:hidden;transform-origin:66px 85px;will-change:transform}
   #gullWings{position:absolute;left:0;top:0;width:528px;height:151px;max-width:none;will-change:transform}
   .glow{position:absolute;width:26px;height:26px;margin:-13px;border-radius:50%;background:radial-gradient(circle,rgba(255,225,150,.75),rgba(255,217,138,.28) 35%,rgba(255,217,138,0) 70%)}
@@ -122,7 +123,7 @@
       <i class="glow" style="left:193px;top:318px"></i><i class="glow" style="left:266px;top:316px"></i>
       <i class="glow" style="left:631px;top:318px"></i><i class="glow" style="left:671px;top:318px"></i>
     </div>
-    <img id="crab" src="img/layers/crab.webp" alt="">
+    <div id="crab"><img id="crabPose" src="img/layers/crab-rest.webp" alt=""></div>
     <div id="gull"><img id="gullWings" src="img/layers/gull-fly.webp" alt=""></div>
   </div>
   <div class="hero-title">
@@ -1116,6 +1117,32 @@ function skyAt(t, nf){
 
 // the crab: x, y = its feet on the sand (picture px); s: 0 = on the sand, 1 = on the small stone
 const CRAB = {s: null, v: 0, goal: 0, x: 0, vx: 0, to: 0, wait: 0};
+// what the crab does while it rests: [picture, how long it stays (ms)], ...
+// pictures: 0 rest, 1 eyes closed, 2 claw at the mouth, 3 claw higher, 4 claw at the side, 5 claw up, 6 claw up and bent, 7 cleans its eye
+const ACTS = {
+  blink: [[1,140]],
+  blink2: [[1,130],[0,170],[1,130]],
+  eat: [[2,260],[3,300],[2,240],[3,280],[2,260],[3,650],[2,220]],
+  wave: [[2,130],[3,130],[4,150],[5,260],[6,260],[5,240],[6,260],[5,240],[6,300],[4,170],[3,150],[2,150]],
+  clean: [[2,150],[3,150],[4,220],[7,420],[4,170],[7,380],[4,170],[7,700],[4,260],[3,160],[2,160]]
+};
+const POSE = {act: null, i: 0, until: 0, next: 0, last: ''};
+function crabPose(ts, resting, onStone){          // which picture to show now
+  if (POSE.act && !resting) POSE.act = null;
+  if (!POSE.act){
+    if (!resting){ POSE.next = ts + 900; return 0; }
+    if (ts < POSE.next) return 0;
+    let name = 'blink';
+    if (onStone && POSE.last.startsWith('blink')) do { name = ['blink2','eat','wave','clean'][Math.floor(Math.random()*4)]; } while (name === POSE.big);
+    if (!name.startsWith('blink')) POSE.big = name;                             // never the same big movement twice in a row
+    POSE.last = name; POSE.act = ACTS[name]; POSE.i = 0; POSE.until = ts + POSE.act[0][1];
+  }
+  while (ts >= POSE.until){
+    if (++POSE.i >= POSE.act.length){ POSE.act = null; POSE.next = ts + 1400 + 2600*Math.random(); return 0; }
+    POSE.until = Math.max(POSE.until, ts-200) + POSE.act[POSE.i][1];
+  }
+  return POSE.act[POSE.i][0];
+}
 const SAND = {a: 752, b: 985, y: 646, low: false};   // it walks here, between the water and the rocks (a..b, y = feet at a)
 function placeSand(){                             // in a low window (TV) the chart hides this sand: then it walks left of the stone
   const end = 34 + VIEW.y + VIEW.h - 40/VIEW.k, low = end < 636;                // the chart card covers the last 40 px of the picture
@@ -1174,7 +1201,7 @@ function scene(ts){
   const dry = dryFrom();
   if (dry > SAND.b-60) CRAB.goal = 1; else if (dry < SAND.b-100) CRAB.goal = 0;
   if (CRAB.s === null || ts < 8000 && CRAB.s !== CRAB.goal && Math.abs(CRAB.s-CRAB.goal) > 0.9){ CRAB.s = CRAB.goal; CRAB.v = 0; }     // start in the right place when the page opens
-  const want = Math.max(-0.06, Math.min(0.06, (CRAB.goal-CRAB.s)*0.6));       // top speed: about 18 seconds for the whole way
+  const want = CRAB.s > 0.9 && !CRAB.goal && POSE.act ? 0 : Math.max(-0.06, Math.min(0.06, (CRAB.goal-CRAB.s)*0.6));       // top speed: about 18 seconds for the whole way
   CRAB.v += (want-CRAB.v)*Math.min(1, dt*1.6); CRAB.s += CRAB.v*dt;
   if (CRAB.x < SAND.a-30 || CRAB.x > SAND.b+30) CRAB.x = CRAB.to = (Math.max(dry, SAND.a)+SAND.b)/2;       // first picture, or a new window size
   if (CRAB.to < dry && dry < SAND.b){ CRAB.to = dry + 8; if (CRAB.x < dry) CRAB.wait = 0; }
@@ -1187,8 +1214,9 @@ function scene(ts){
   }
   const cs = Math.max(0, Math.min(1, CRAB.s)), walk = Math.min(1, Math.abs(CRAB.v)/0.035 + Math.abs(CRAB.vx)/16);
   const bz = (a,b,c) => a*(1-cs)*(1-cs) + 2*b*cs*(1-cs) + c*cs*cs;             // a soft curve from the sand to the stone
-  const cx = bz(CRAB.x, SAND.low ? 770 : 850, 850 + 5*Math.sin(ts/3800)) - 42, cy = bz(sandY(CRAB.x), Math.min(610, SAND.y), 553) - 40 - 1.6*walk*Math.abs(Math.sin(ts/150)) + 0.4*Math.sin(ts/700);
-  put('crab', 'transform', `translate(${cx.toFixed(1)}px,${(cy-34).toFixed(1)}px) rotate(${(2.2*walk*Math.sin(ts/150)).toFixed(1)}deg)`);
+  const cx = bz(CRAB.x, SAND.low ? 770 : 850, 850) - 42, cy = bz(sandY(CRAB.x), Math.min(610, SAND.y), 553) - 40 - 1.6*walk*Math.abs(Math.sin(ts/150));
+  put('crab', 'transform', `translate(${(cx-0.6).toFixed(1)}px,${(cy-55.4).toFixed(1)}px) rotate(${(2.2*walk*Math.sin(ts/150)).toFixed(1)}deg) scaleY(${(1 + 0.012*Math.sin(ts/900)).toFixed(3)})`);      // the last part: it breathes
+  put('crabPose', 'transform', `translateX(${-85.66*crabPose(ts, walk < 0.12, cs > 0.97)}px)`);
   put('gull', 'filter', dim); put('crab', 'filter', dim);
 }
 // the film: 30 pictures a second, and it stops when nobody can see it (page scrolled down; a hidden tab stops by itself)

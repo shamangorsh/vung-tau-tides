@@ -2,7 +2,7 @@
 // Tide and weather requests are not cached here (index.html stores them itself, with their time).
 const CACHE = 'vt-tides-v3';
 const SHELL = ['./', 'manifest.webmanifest', 'img/scene.webp', 'img/layers/beach-sky.webp', 'img/layers/sun.webp', 'img/layers/moon.webp', 'img/layers/front.webp', 'img/layers/rocks-trunk.webp', 'img/layers/palm-leaves.webp',
-  'img/layers/gull-fly.webp', 'img/layers/crab.webp', 'img/icons/icon-192.png', 'img/icons/icon-512.png'];
+  'img/layers/gull-fly.webp', 'img/layers/crab-rest.webp', 'img/icons/icon-192.png', 'img/icons/icon-512.png'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
 
 self.addEventListener('install', e => {
