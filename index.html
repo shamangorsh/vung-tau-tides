@@ -730,6 +730,12 @@ float wavePhase(float w, float M){
 }
 // stays the same when you walk along DIR, so everything drawn with it travels along DIR
 float along(vec2 p){ return -log(max(1.0 - (p.x*DIR.y - p.y*DIR.x + 560.0)/900.0, 0.05)); }
+// the real water line at time t (y in picture px): the waves run up the sand and back
+float runUp(float M, float t){ return 0.5 + 0.5*sin(t*0.42 - M*2.0); }
+float shoreY(float M, float eb, float t){
+  return HOR + eb
+    + eb/300.0*(runUp(M, t)*24.0*(1.0 + 0.6*uWind) + (noise(vec2(M*7.0, 1.0)) - 0.5)*26.0 + (noise(vec2(M*21.0, t*0.12)) - 0.5)*9.0);
+}
 // how big wave number id is at this place: 0 = flat, 1 = big
 float waveSize(float M, float id){ return pow(smoothstep(0.50 - 0.15*uWind, 0.82, noise(vec2(M*3.4 + id*5.3, id*1.7))), 0.7); }
 // the wave that hits the small stone: x = seconds since the hit, y = number of the wave, z = how strong (0 = no water there)
@@ -980,9 +986,7 @@ void main(){
     float rx = VPX - p.x;
     float M = along(p);
     float eb = edgeBase(p.x), pe = eb/300.0;      // pe = size at the water edge (perspective)
-    float run = 0.5 + 0.5*sin(t*0.42 - M*2.0);    // water runs up the sand and back
-    float edge = HOR + eb
-      + pe*(run*24.0*(1.0 + 0.6*uWind) + (noise(vec2(M*7.0, 1.0)) - 0.5)*26.0 + (noise(vec2(M*21.0, t*0.12)) - 0.5)*9.0);
+    float edge = shoreY(M, eb, t);
     float slope = edgeBase(p.x + 1.0) - eb;
     float e = (edge - p.y)/sqrt(1.0 + slope*slope);
     if (e > 0.0){
@@ -1007,7 +1011,7 @@ void main(){
       col = mix(col, mirror, film*(0.26 + 0.20*noise(vec2(p.x*0.02, p.y*0.30))));
       // the last wave leaves thin foam on the sand, then it disappears
       float back = smoothstep(0.1, 0.9, -cos(t*0.42 - M*2.0));
-      float reach = pe*24.0*(1.0 + 0.6*uWind)*(1.0 - run);
+      float reach = pe*24.0*(1.0 + 0.6*uWind)*(1.0 - runUp(M, t));
       if (back > 0.0 && p.x < 1100.0) col = mix(col, FOAM, lace(vec2(M*36.0, e/(16.0*max(pe, 0.14)) + 3.0) + 0.8*noise(p*0.06), 0.20)*back*0.40*smoothstep(reach + 2.0, reach*0.4, -e));
     }
     col *= 1.0 - vec3(0.16,0.15,0.12)*smoothstep(-7.0*pe - 1.0, 0.0, e)*step(e, 0.0)*smoothstep(0.04, 0.25, pe);   // soft shadow of the water edge on the sand
@@ -1062,8 +1066,8 @@ void main(){
   float j = mod(i, 14.0), ja = hash(vec2(j, hit.y + 2.0)), jb = hash(vec2(j + 20.0, hit.y));
   float k = jetDrop ? (j + ja)/14.0 : a;                                           // place along the stone, left to right
   vec2 o = vec2(mix(698.0, 900.0, k), 598.0 - 94.0*pow(sin(k*1.45), 0.85));
-  float shore = HOR + edgeBase(o.x) + 8.0, wet = smoothstep(-16.0, 12.0, shore - o.y)*hit.z;
-  o.y = min(o.y, shore);                                                           // it starts from the water, not from dry sand
+  // only where the water really stood around the stone when the wave hit it: a dry stone never splashes
+  float shore = shoreY(along(o), edgeBase(o.x), uTime - hit.x), wet = smoothstep(16.0, 42.0, shore - o.y)*hit.z;
   wet *= 0.55 + 0.45*waveSize(along(o), hit.y);                                     // and it is bigger where the wave is bigger
   if (wet < 0.02 || fract(a*7.31 + d*3.17) > 0.16 + 0.95*wet) return;               // fewer drops for a little wave
   o += vec2(b - 0.5, c - 0.5)*vec2(jetDrop ? 7.0 : 18.0, 5.0);
