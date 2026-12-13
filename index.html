@@ -97,11 +97,27 @@
   .note{font-size:12px;color:var(--muted);margin-top:14px;line-height:1.5}
   /* ---------- weather ---------- */
   .card.wx{margin-top:18px;padding:20px 22px;display:flex;flex-wrap:wrap;gap:16px 32px;align-items:center}
-  .wx-now{display:flex;align-items:center;gap:12px}
+  .wx-left{display:flex;align-items:center;gap:16px 40px}
+  .wx-now,.sunrow{display:flex;align-items:center;gap:12px}
+  .wx-now .wxi,.sunrow .wxi{width:68px;height:68px}
+  .wx-sun{display:grid;gap:8px}
+  .sunrow span{display:block;font-size:13px;line-height:1.2;color:var(--muted)}
+  .sunrow b{display:block;font-family:"Itim",cursive;font-weight:400;font-size:32px;line-height:1.05}
   .wx-now .lbl{font-size:15px;color:var(--muted)}
   .wx-t{font-family:"Itim",cursive;font-size:46px;line-height:1}
   .wx-d{font-size:14px;color:var(--muted)}
-  .wx-grid{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px 18px}
+  .wx-grid{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:20px 18px}
+  @media (max-width:900px){                      /* weather on top, sunrise and sunset under it */
+    .card.wx{align-items:stretch;flex-wrap:nowrap}
+    .wx-left{flex-direction:column;align-items:flex-start;justify-content:space-between}
+    .wx-grid{grid-template-columns:1fr 1fr;align-content:space-evenly}
+  }
+  @media (max-width:520px){                      /* phone: sunrise and sunset side by side, then the numbers */
+    .card.wx{flex-direction:column}
+    .wx-grid{gap:12px}
+    .wx-sun{grid-template-columns:1fr 1fr;gap:12px;width:100%}
+    .sunrow{gap:8px} .sunrow .wxi{width:54px;height:54px} .sunrow b{font-size:28px}
+  }
   .st > span{display:block;font-size:12px;color:var(--muted)}
   .st b{font-size:15px;white-space:nowrap}
   .warr{display:inline-block;color:var(--blue)}
@@ -206,11 +222,22 @@ function modelTideAt(ms){
    We add DATUM_OFFSET so numbers look like Vietnamese tide tables (above chart datum, approx.). */
 const LIVE = {
   url: 'https://marine-api.open-meteo.com/v1/marine?latitude=10.32&longitude=107.08'
-     + '&hourly=sea_level_height_msl&current=sea_surface_temperature,wave_height&timezone=GMT&past_days=1&forecast_days=8&cell_selection=sea',
+     + '&hourly=sea_level_height_msl,sea_surface_temperature,wave_height&timezone=GMT&past_days=1&forecast_days=12&cell_selection=sea',
   DATUM_OFFSET: 2.0,
   t: null, h: null,          // arrays: ms, metres
-  fetchedAt: 0
+  sea: null,                 // hourly water temperature and waves
+  fetchedAt: 0, old: false   // old = no internet, the saved copy is shown
 };
+/* Without internet the app lives on its saved copy. We save 12 days of forecast, so after 3 days offline
+   the next 7 days are still there. Tides stay exact as long as the copy lasts; weather older than 3 days is not shown. */
+const SAVED_WEATHER_OK = 3*86400000;
+const saved = key => { try { return JSON.parse(localStorage.getItem(key)||'null'); } catch(e){ return null; } };
+const save = (key, json) => { try { localStorage.setItem(key, JSON.stringify({at:Date.now(), json})); } catch(e){} };
+async function getJson(url){                     // a dead connection must not keep the page waiting
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 12000);
+  try { const r = await fetch(url, {signal: stop.signal}); if (!r.ok) throw new Error(r.status); return await r.json(); }
+  finally { clearTimeout(timer); }
+}
 function tideAt(ms){
   const {t,h} = LIVE;
   if (!t || ms < t[0] || ms > t[t.length-1]) return modelTideAt(ms);
@@ -221,41 +248,39 @@ function tideAt(ms){
   // Catmull-Rom spline: smooth curve through the hourly points
   return 0.5*((2*p1) + (-p0+p2)*f + (2*p0-5*p1+4*p2-p3)*f*f + (-p0+3*p1-3*p2+p3)*f*f*f);
 }
-function useLive(json, fetchedAt){
-  const H = json.hourly;
-  LIVE.t = H.time.map(s => Date.parse(s+'Z'));
-  LIVE.h = H.sea_level_height_msl.map(v => v + LIVE.DATUM_OFFSET);
-  LIVE.current = json.current || null;
-  LIVE.fetchedAt = fetchedAt;
+function useLive(json, fetchedAt, old=false){
+  const H = json.hourly, end = H.sea_level_height_msl.indexOf(null), n = end < 0 ? H.time.length : end;   // the last days can be empty
+  LIVE.t = H.time.slice(0,n).map(s => Date.parse(s+'Z'));
+  LIVE.h = H.sea_level_height_msl.slice(0,n).map(v => v + LIVE.DATUM_OFFSET);
+  LIVE.sea = {temp: H.sea_surface_temperature, wave: H.wave_height};
+  LIVE.fetchedAt = fetchedAt; LIVE.old = old;
+}
+// water temperature and waves at a moment (nearest hour)
+function seaAt(ms){
+  const i = LIVE.t ? Math.round((ms-LIVE.t[0])/3600000) : -1;
+  return {temp: LIVE.sea?.temp?.[i], wave: LIVE.sea?.wave?.[i]};
 }
 async function loadLive(){
-  const KEY='vt-tides-live2';
-  try {                                         // cache 3 h
-    const c = JSON.parse(localStorage.getItem(KEY)||'null');
-    if (c && Date.now()-c.at < 3*3600000){ useLive(c.json,c.at); return true; }
-  } catch(e){}
+  const KEY='vt-tides-live3', c = saved(KEY);
+  if (c && Date.now()-c.at < 3*3600000){ useLive(c.json, c.at); return true; }      // fresh for 3 h
   try {
-    const res = await fetch(LIVE.url);
-    if (!res.ok) throw new Error(res.status);
-    const json = await res.json();
-    if (!json.hourly?.sea_level_height_msl?.length) throw new Error('no data');
-    useLive(json, Date.now());
-    try { localStorage.setItem(KEY, JSON.stringify({at:Date.now(), json})); } catch(e){}
+    const json = await getJson(LIVE.url);
+    if (json.hourly?.sea_level_height_msl?.[0] == null) throw new Error('no data');
+    save(KEY, json); useLive(json, Date.now());
     return true;
   } catch(e){
-    console.warn('Live tide data unavailable, using model', e);
-    return false;
+    console.warn('Live tide data unavailable', e);
+    if (c) useLive(c.json, c.at, true);
+    if (LIVE.t && Date.now() > LIVE.t[LIVE.t.length-1]) LIVE.t = null;               // the copy has ended: use the model
+    return !!LIVE.t;
   }
 }
 function drawSource(){
-  const el = document.getElementById('source');
-  if (LIVE.t){
-    el.className = 'src live';
-    el.innerHTML = T('live',{t:hm(LIVE.fetchedAt)}) + (SAT.light && Date.now()-SAT.at < 45*60000 ? T('sat',{t:hm(SAT.at)}) : '');
-  } else {
-    el.className = 'src';
-    el.textContent = T('offline');
-  }
+  const el = document.getElementById('source'), off = LIVE.old || WX.d?.old;
+  el.className = LIVE.t && !off ? 'src live' : 'src';
+  if (!LIVE.t) el.textContent = T('offline');
+  else if (off){ const at = WX.d?.old ? WX.at : LIVE.fetchedAt; el.textContent = T('saved',{t:dateLbl(at)+' '+hm(at)}); }
+  else el.innerHTML = T('live',{t:hm(LIVE.fetchedAt)}) + (SAT.light && Date.now()-SAT.at < 45*60000 ? T('sat',{t:hm(SAT.at)}) : '');
 }
 
 function extremes(from,to){
@@ -288,7 +313,7 @@ function dayStart(ms, add=0){
 const I18N = {
   en: { title:'Vũng Tàu Tides', levelNow:'Water level now', levelAt:'Water level at {t}', rising:'↑ Rising', falling:'↓ Falling',
         next:'Next {k} tide <b>{t}</b> ({h}) — in {hh} h {mm} min', high:'high', low:'low',
-        live:'● Live forecast · updated {t}', sat:' · clouds from satellite {t}', offline:'○ Offline estimate', today:'Today', tomorrow:'Tomorrow',
+        live:'● Live forecast · updated {t}', sat:' · clouds from satellite {t}', saved:'○ No connection · saved forecast from {t}', offline:'○ Offline estimate', today:'Today', tomorrow:'Tomorrow',
         next7:'Next 7 days', date:'Date', weather:'Weather', highTide:'High tide', lowTide:'Low tide',
         wxNow:'Weather now', wxAt:'Weather at {t}', feels:'feels like {v}°', wind:'Wind', gusts:'Gusts', rainP:'Rain chance',
         sea:'Sea', waves:'Waves', hum:'Humidity', clouds:'Clouds', uv:'UV', max:'max', sunrise:'Sunrise', sunset:'Sunset',
@@ -297,10 +322,10 @@ const I18N = {
         wd:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],
         months:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],
         compass:['N','NE','E','SE','S','SW','W','NW'],
-        note:'Tide and weather data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> Marine and Weather forecast (CC BY 4.0), Vũng Tàu. Clouds now: based on <a href="https://www.jma.go.jp/bosai/map.html#contents=himawari" target="_blank" rel="noopener">Himawari satellite images</a> (Japan Meteorological Agency), edited. Heights in metres, shifted to an approximate chart datum; times are Vietnam time (UTC+7). If there is no internet, the page uses its own tide estimate. Not for navigation.' },
+        note:'Tide and weather data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> Marine and Weather forecast (CC BY 4.0), Vũng Tàu. Clouds now: based on <a href="https://www.jma.go.jp/bosai/map.html#contents=himawari" target="_blank" rel="noopener">Himawari satellite images</a> (Japan Meteorological Agency), edited. Heights in metres, shifted to an approximate chart datum; times are Vietnam time (UTC+7). Without internet, the page shows the last saved forecast (weather up to 3 days old). Not for navigation.' },
   vi: { title:'Thủy triều Vũng Tàu', levelNow:'Mực nước hiện tại', levelAt:'Mực nước lúc {t}', rising:'↑ Đang lên', falling:'↓ Đang xuống',
         next:'Nước {k} tiếp theo lúc <b>{t}</b> ({h}) — còn {hh} giờ {mm} phút', high:'lớn', low:'ròng',
-        live:'● Dự báo trực tuyến · cập nhật {t}', sat:' · mây từ vệ tinh {t}', offline:'○ Ước tính ngoại tuyến', today:'Hôm nay', tomorrow:'Ngày mai',
+        live:'● Dự báo trực tuyến · cập nhật {t}', sat:' · mây từ vệ tinh {t}', saved:'○ Không có kết nối · dự báo đã lưu lúc {t}', offline:'○ Ước tính ngoại tuyến', today:'Hôm nay', tomorrow:'Ngày mai',
         next7:'7 ngày tới', date:'Ngày', weather:'Thời tiết', highTide:'Nước lớn', lowTide:'Nước ròng',
         wxNow:'Thời tiết hiện tại', wxAt:'Thời tiết lúc {t}', feels:'cảm giác như {v}°', wind:'Gió', gusts:'Gió giật', rainP:'Khả năng mưa',
         sea:'Nước biển', waves:'Sóng', hum:'Độ ẩm', clouds:'Mây', uv:'UV', max:'tối đa', sunrise:'Mặt trời mọc', sunset:'Mặt trời lặn',
@@ -309,7 +334,7 @@ const I18N = {
         wd:['CN','T2','T3','T4','T5','T6','T7'],
         months:['thg 1','thg 2','thg 3','thg 4','thg 5','thg 6','thg 7','thg 8','thg 9','thg 10','thg 11','thg 12'],
         compass:['B','ĐB','Đ','ĐN','N','TN','T','TB'],
-        note:'Dữ liệu thủy triều và thời tiết: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0), Vũng Tàu. Mây hiện tại: dựa trên <a href="https://www.jma.go.jp/bosai/map.html#contents=himawari" target="_blank" rel="noopener">ảnh vệ tinh Himawari</a> (Cơ quan Khí tượng Nhật Bản), đã xử lý. Độ cao tính bằng mét, quy về số 0 hải đồ (ước tính); giờ Việt Nam (UTC+7). Khi không có Internet, trang dùng ước tính riêng. Không dùng cho hàng hải.' }
+        note:'Dữ liệu thủy triều và thời tiết: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0), Vũng Tàu. Mây hiện tại: dựa trên <a href="https://www.jma.go.jp/bosai/map.html#contents=himawari" target="_blank" rel="noopener">ảnh vệ tinh Himawari</a> (Cơ quan Khí tượng Nhật Bản), đã xử lý. Độ cao tính bằng mét, quy về số 0 hải đồ (ước tính); giờ Việt Nam (UTC+7). Khi không có Internet, trang hiển thị dự báo đã lưu gần nhất (thời tiết tối đa 3 ngày). Không dùng cho hàng hải.' }
 };
 const LANG = new URLSearchParams(location.search).get('lang')==='vi' ? 'vi' : 'en';
 const LG = () => I18N[LANG];
@@ -410,11 +435,11 @@ addEventListener('resize', () => { updateArrows(); drawChart(); });
    3b. WEATHER (Open-Meteo forecast, free, no key)
    ========================================================= */
 const WX = {
-  url: 'https://api.open-meteo.com/v1/forecast?latitude=10.346&longitude=107.084&timezone=Asia%2FHo_Chi_Minh&past_days=1&forecast_days=8'
+  url: 'https://api.open-meteo.com/v1/forecast?latitude=10.346&longitude=107.084&timezone=Asia%2FHo_Chi_Minh&past_days=1&forecast_days=12'
      + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index'
      + '&hourly=temperature_2m,weather_code,precipitation,precipitation_probability,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_direction_10m'
      + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max',
-  d: null, ht: null, dt: null
+  d: null, ht: null, dt: null, at: 0
 };
 const WMO = c =>
   c===0 ? ['clear','sun'] : c===1 ? ['mclear','sun'] : c===2 ? ['part','part'] :
@@ -441,6 +466,19 @@ function wxIcon(kind, night=false, size=44){
     storm: cloud(0,-6,'#d9d6d1') + `<path d="M24 34l-5 8h6l-4 8" fill="none" stroke="#e0a321" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`
   }[kind];
   return `<svg class="wxi" width="${size}" height="${size}" viewBox="0 0 48 52" aria-hidden="true">${body}</svg>`;
+}
+
+// big sunrise / sunset pictures: a high yellow sun with long rays, or a low orange sun with short rays; the first wave is its lower edge
+function sunIcon(up){
+  const ink='stroke="#4a3e33" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"';
+  const cy = up ? 30.3 : 36, from = up ? 15.8 : 14.2, to = up ? 20.8 : 17.6;
+  const rays=(up ? [180,225,270,315,360] : [200,235,270,305,340]).map(a=>{ const r=a*Math.PI/180, at=f=>[(24+f*Math.cos(r)).toFixed(1), (cy+f*Math.sin(r)).toFixed(1)], [x1,y1]=at(from), [x2,y2]=at(to);
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${ink}/>`; }).join('');
+  const arc = up ? 'M14 36A11.500 11.500 0 1 1 34 36' : 'M14 36A10 10 0 0 1 34 36';
+  return `<svg class="wxi" viewBox="0 4 48 48" aria-hidden="true">
+    <path d="${arc}q-5-3-10 0t-10 0z" fill="${up?'#f9d067':'#ef9560'}"/><path d="${arc}" fill="none" ${ink}/>${rays}
+    <path d="M4 36q5-3 10 0t10 0t10 0t10 0" fill="none" ${ink}/>
+    <path d="M10 43q4.500-2.500 9 0t9 0t9 0" fill="none" stroke="#5b8fb0" stroke-width="2.4" stroke-linecap="round"/></svg>`;
 }
 
 /* What a person on the beach sees. The forecast counts every cloud, also very high and thin ones that the sun shines through:
@@ -472,20 +510,15 @@ function realWeather(j){
   return j;
 }
 async function loadWeather(){
-  const KEY='vt-weather2';
-  let json=null;
-  try { const c=JSON.parse(localStorage.getItem(KEY)||'null');
-        if (c && Date.now()-c.at < 14*60000) json=c.json; } catch(e){}
+  const KEY='vt-weather3', c = saved(KEY), age = c ? Date.now()-c.at : Infinity;
+  let json = age < 14*60000 ? c.json : null;
+  WX.at = c?.at ?? 0;
   if (!json){
-    try {
-      const r = await fetch(WX.url); if(!r.ok) throw new Error(r.status);
-      json = await r.json();
-      try { localStorage.setItem(KEY, JSON.stringify({at:Date.now(), json})); } catch(e){}
-    } catch(e){                                                              // no internet: the last saved forecast, up to a day old
+    try { json = await getJson(WX.url); save(KEY, json); WX.at = Date.now(); }
+    catch(e){                                                                // no internet: the saved forecast
       console.warn('Weather unavailable', e);
-      try { const c=JSON.parse(localStorage.getItem(KEY)||'null'); if (c && Date.now()-c.at < 86400000) json=c.json; } catch(e){}
-      if (!json) return false;
-      json.old = true;
+      if (age > SAVED_WEATHER_OK){ WX.d = null; return false; }
+      json = c.json; json.old = true;
     }
   }
   WX.d = realWeather(json);
@@ -581,8 +614,9 @@ function drawWeather(){
   const useNow = scrub===null && !WX.d.old;
   const w = wxSeen(t);
   const night=nightFactor(t)>0.5, [dk,kind]=WMO(w.code), desc=LG().wmo[w.code===0 && !night ? 'sunny' : w.code===1 && !night ? 'msunny' : dk];
-  const s=sunTimes(t), sea=LIVE.current||{};
+  const s=sunTimes(t), sea=seaAt(t);
   const stat=(l,v)=>`<div class="st"><span>${l}</span><b>${v}</b></div>`;
+  const sunRow=(up,l,at)=>`<div class="sunrow">${sunIcon(up)}<div><span>${T(l)}</span><b>${hm(at)}</b></div></div>`;
   const arrow=`<span class="warr" style="transform:rotate(${(w.dir+180)%360}deg)">↑</span>`;
   // weather block next to the water level
   mini.style.display = '';
@@ -591,7 +625,7 @@ function drawWeather(){
   document.getElementById('wxIco').innerHTML = wxIcon(kind, night, 56);
   mini.title = desc;
   box.innerHTML = `
-    <div class="wx-now">
+    <div class="wx-left"><div class="wx-now">
       ${wxIcon(kind, night, 64)}
       <div>
         <div class="lbl">${useNow?T('wxNow'):T('wxAt',{t:hm(t)})}</div>
@@ -599,14 +633,14 @@ function drawWeather(){
         <div class="wx-d">${desc}${useNow?' · '+T('feels',{v:Math.round(C.apparent_temperature)}):''}</div>
       </div>
     </div>
+    ${s ? `<div class="wx-sun">${sunRow(true, 'sunrise', s.sr)}${sunRow(false, 'sunset', s.ss)}</div>` : ''}</div>
     <div class="wx-grid">
       ${stat(T('wind'), `${Math.round(w.wind)} km/h ${arrow} ${compass(w.dir)}`)}
       ${useNow ? stat(T('gusts'), Math.round(C.wind_gusts_10m)+' km/h') : stat(T('rainP'), (w.rainP??0)+'%')}
-      ${stat(T('sea'), sea.sea_surface_temperature!=null ? sea.sea_surface_temperature.toFixed(1)+'°' : '—')}
-      ${stat(T('waves'), sea.wave_height!=null ? sea.wave_height.toFixed(1)+' m' : '—')}
+      ${stat(T('sea'), sea.temp!=null ? sea.temp.toFixed(1)+'°' : '—')}
+      ${stat(T('waves'), sea.wave!=null ? sea.wave.toFixed(1)+' m' : '—')}
       ${useNow ? stat(T('hum'), C.relative_humidity_2m+'%') : stat(T('clouds'), w.cloud+'%')}
       ${stat(T('uv'), useNow ? (C.uv_index??0).toFixed(0) : (s? WX.d.daily.uv_index_max[s.i].toFixed(0)+' '+T('max'):'—'))}
-      ${s ? stat(T('sunrise'), hm(s.sr)) + stat(T('sunset'), hm(s.ss)) : ''}
     </div>`;
 }
 // daily weather for the table
@@ -1335,19 +1369,20 @@ function applyLang(){
 }
 applyLang();
 drawAll();                                   // show estimate at once…
-loadLive().then(ok => { if (ok) drawAll(); });   // …then switch to live data
-loadWeather().then(ok => { if (ok) drawAll(); });
-loadSat().then(ok => { if (ok) drawAll(); });
+const loadAll = () => { for (const load of [loadLive, loadWeather, loadSat]) load().then(drawAll); };
+loadAll();                                   // …then switch to live data
 setInterval(()=>{ loadSat().then(ok => { if (ok) drawAll(); }); }, 5*60000);
-setInterval(()=>{ loadWeather().then(ok => { if (ok) drawAll(); }); }, 15*60000);
+setInterval(()=>{ loadLive().then(drawAll); loadWeather().then(drawAll); }, 15*60000);   // the tide asks the server only every 3 h
 setInterval(()=>{ if(scrub===null) refresh(); }, 30000);
-setInterval(()=>{ loadLive().then(ok => { if (ok) drawAll(); }); }, 3*3600000);
+addEventListener('online', loadAll);         // internet is back: new data at once
 resizeScene(); requestAnimationFrame(film);
 </script>
 <script>
 // installable app: the service worker keeps a copy of the page for offline use
 if ('serviceWorker' in navigator && location.protocol !== 'file:')
   navigator.serviceWorker.register('sw.js').catch(e => console.warn('Offline mode unavailable', e));
+// installed as an app: ask the browser not to clean up the saved copy when the disk is full
+if (matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.().catch(() => {});
 </script>
 </body>
 </html>
