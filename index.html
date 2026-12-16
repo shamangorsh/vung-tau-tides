@@ -63,7 +63,7 @@
   @media (max-width:760px){
     .hero{height:85vw;max-height:62vh}
     .hero-title{left:20px;top:12px} .hero-title p{font-size:15px;margin-top:2px}
-    .metrics{left:16px;right:auto;top:76px;height:auto;gap:8px}
+    .metrics{left:16px;right:auto;top:auto;bottom:46px;height:auto;gap:8px}   /* low, over the water, just above the chart */
     .metric{padding:3px 12px 3px 8px;border-radius:14px;column-gap:4px}
     .metric .lbl{display:none} .metric .mi,.metric .mi svg{width:28px;height:28px} .metric .val{font-size:23px}
   }
@@ -1348,7 +1348,10 @@ function crabPose(ts, resting, onStone){          // which picture to show now
 }
 const SAND = {a: 752, b: 985, y: 646, low: false};   // it walks here, between the water and the rocks (a..b, y = feet at a)
 function placeSand(){                             // in a low window (TV) the chart hides this sand: then it walks left of the stone
-  const end = 34 + VIEW.y + VIEW.h - 40/VIEW.k, low = end < 636;                // the chart card covers the last 40 px of the picture
+  // the chart card covers the last 40 px of the picture; on a phone the boxes stand just above it, so the crab must stay above them too
+  const hero = $('hero').getBoundingClientRect(), box = document.querySelector('.metrics').getBoundingClientRect();
+  const cover = innerWidth <= 760 && box.height ? hero.bottom - box.top + 6 : 40;
+  const end = 34 + VIEW.y + VIEW.h - cover/VIEW.k, low = end < 636;
   Object.assign(SAND, low ? {a: 560, b: 745, y: end-12/VIEW.k, low} : {a: 752, b: 985, y: Math.min(646, end-12/VIEW.k), low});
 }
 const sandY = x => SAND.low ? SAND.y : Math.min(SAND.y, 646 - 14*(x-752)/233);
