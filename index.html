@@ -56,6 +56,10 @@
   .metric .mi svg{width:34px;height:34px}
   #wxIco svg{transform:translateY(3px)}   /* the cloud sits higher in its box than the water icon */
   .metric .val{font-family:"Itim",cursive;font-size:32px;line-height:1}
+  /* not enough room next to the title (3 boxes, long Vietnamese words): the boxes go under it, small, like on a phone */
+  .hero.tight .metrics{left:32px;right:auto;height:auto;gap:8px}
+  .hero.tight .metric{padding:3px 12px 3px 8px;border-radius:14px;column-gap:4px}
+  .hero.tight .metric .lbl{display:none} .hero.tight .metric .mi,.hero.tight .metric .mi svg{width:28px;height:28px} .hero.tight .metric .val{font-size:23px}
   @media (max-width:760px){
     .hero{height:85vw;max-height:62vh}
     .hero-title{left:20px;top:12px} .hero-title p{font-size:15px;margin-top:2px}
@@ -85,6 +89,8 @@
   #chart text{font-family:Nunito,sans-serif;fill:#a39580;font-size:15px}
   #chart .cur-t{fill:var(--ink);font-weight:800;font-size:16px}
   #chart .ext{fill:#6b5d4c;font-size:13px;font-weight:700}
+  #chart .ext,#chart .cur-t{paint-order:stroke;stroke:var(--card);stroke-width:5px;stroke-linejoin:round}   /* readable on top of the wave line */
+  #chart .leg{fill:#8a7b66;font-size:13px;font-weight:700}
 
   /* ---------- table ---------- */
   h2{font-family:"Itim",cursive;font-weight:400;font-size:32px;margin:34px 0 8px;color:var(--moss)}
@@ -94,6 +100,10 @@
   td small{color:var(--muted);font-size:12px;margin-left:4px}
   tr.today td{background:#f9ead8}
   .t-line{display:block}
+  .wv-mini{display:none}
+  @media (max-width:520px){                      /* phone: the waves go under the weather, no fifth column */
+    .wcol{display:none} .wv-mini{display:block;margin:4px 0 0;white-space:nowrap}
+  }
   .note{font-size:12px;color:var(--muted);margin-top:14px;line-height:1.5}
   /* ---------- weather ---------- */
   .card.wx{margin-top:18px;padding:20px 22px;display:flex;flex-wrap:wrap;gap:16px 32px;align-items:center}
@@ -156,6 +166,15 @@
           </svg></span>
       <span class="val" id="levelVal">— m</span>
     </div>
+    <button class="metric" id="miniWave" style="display:none">
+      <span class="lbl" id="waveLbl">Waves</span>
+      <span class="mi"><svg width="54" height="54" viewBox="0 0 48 52" aria-hidden="true" stroke="#4a3e33" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 38c5-1 7-9 11-14c5-7 15-8 20-3c3 3 3 8-1 9c-3 1-5-2-3-4c-4-1-7 2-7 6c0 3 1 5 3 6z" fill="#a9d0de"/>
+            <path d="M23 27c1-3 4-5 7-5" fill="none" stroke="#fbf6ec"/>
+            <path d="M4 45c4-3 8-3 12 0s8 3 12 0s8-3 12 0" fill="none" stroke="#5b8fb0"/>
+          </svg></span>
+      <span class="val" id="waveVal">— m</span>
+    </button>
     <button class="metric" id="miniWx" style="display:none">
       <span class="lbl" id="wxLbl">Weather</span>
       <span class="mi" id="wxIco"></span>
@@ -182,7 +201,7 @@ if (location.protocol === 'file:') document.write('<script src="img/scene-data.j
 
   <h2 data-i="next7">Next 7 days</h2>
   <table>
-    <thead><tr><th data-i="date">Date</th><th data-i="weather">Weather</th><th data-i="highTide">High tide</th><th data-i="lowTide">Low tide</th></tr></thead>
+    <thead><tr><th data-i="date">Date</th><th data-i="weather">Weather</th><th data-i="highTide">High tide</th><th data-i="lowTide">Low tide</th><th data-i="waves" class="wcol">Waves</th></tr></thead>
     <tbody id="tbody"></tbody>
   </table>
   <p class="note" data-i="note"></p>
@@ -260,6 +279,13 @@ function seaAt(ms){
   const i = LIVE.t ? Math.round((ms-LIVE.t[0])/3600000) : -1;
   return {temp: LIVE.sea?.temp?.[i], wave: LIVE.sea?.wave?.[i]};
 }
+// wave height at a moment (m), straight line between the hours; null = no data
+function waveAt(ms){
+  const w = LIVE.sea?.wave, t = LIVE.t; if (!w || !t) return null;
+  const f = (ms-t[0])/3600000, i = Math.floor(f);
+  if (i < 0 || i >= t.length-1 || w[i] == null || w[i+1] == null) return w[Math.round(f)] ?? null;
+  return w[i] + (w[i+1]-w[i])*(f-i);
+}
 async function loadLive(){
   const KEY='vt-tides-live3', c = saved(KEY);
   if (c && Date.now()-c.at < 3*3600000){ useLive(c.json, c.at); return true; }      // fresh for 3 h
@@ -316,7 +342,7 @@ const I18N = {
         live:'● Live forecast · updated {t}', sat:' · clouds from satellite {t}', saved:'○ No connection · saved forecast from {t}', offline:'○ Offline estimate', today:'Today', tomorrow:'Tomorrow',
         next7:'Next 7 days', date:'Date', weather:'Weather', highTide:'High tide', lowTide:'Low tide',
         wxNow:'Weather now', wxAt:'Weather at {t}', feels:'feels like {v}°', wind:'Wind', gusts:'Gusts', rainP:'Rain chance',
-        sea:'Sea', waves:'Waves', hum:'Humidity', clouds:'Clouds', uv:'UV', max:'max', sunrise:'Sunrise', sunset:'Sunset',
+        sea:'Sea', waves:'Waves', wavesNow:'Waves now', wavesAt:'Waves at {t}', tideLine:'Tide', hum:'Humidity', clouds:'Clouds', uv:'UV', max:'max', sunrise:'Sunrise', sunset:'Sunset',
         wmo:{sunny:'Sunny', msunny:'Mostly sunny', clear:'Clear', mclear:'Mostly clear', part:'Partly cloudy', cloudy:'Cloudy', fog:'Fog', drizzle:'Drizzle',
              rain:'Rain', hrain:'Heavy rain', snow:'Snow', showers:'Rain showers', storm:'Thunderstorm'},
         wd:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],
@@ -328,7 +354,7 @@ const I18N = {
         live:'● Dự báo trực tuyến · cập nhật {t}', sat:' · mây từ vệ tinh {t}', saved:'○ Không có kết nối · dự báo đã lưu lúc {t}', offline:'○ Ước tính ngoại tuyến', today:'Hôm nay', tomorrow:'Ngày mai',
         next7:'7 ngày tới', date:'Ngày', weather:'Thời tiết', highTide:'Nước lớn', lowTide:'Nước ròng',
         wxNow:'Thời tiết hiện tại', wxAt:'Thời tiết lúc {t}', feels:'cảm giác như {v}°', wind:'Gió', gusts:'Gió giật', rainP:'Khả năng mưa',
-        sea:'Nước biển', waves:'Sóng', hum:'Độ ẩm', clouds:'Mây', uv:'UV', max:'tối đa', sunrise:'Mặt trời mọc', sunset:'Mặt trời lặn',
+        sea:'Nước biển', waves:'Sóng', wavesNow:'Sóng hiện tại', wavesAt:'Sóng lúc {t}', tideLine:'Thủy triều', hum:'Độ ẩm', clouds:'Mây', uv:'UV', max:'tối đa', sunrise:'Mặt trời mọc', sunset:'Mặt trời lặn',
         wmo:{sunny:'Trời nắng', msunny:'Nắng, ít mây', clear:'Trời quang', mclear:'Ít mây', part:'Có mây', cloudy:'Nhiều mây', fog:'Sương mù', drizzle:'Mưa phùn',
              rain:'Mưa', hrain:'Mưa to', snow:'Tuyết', showers:'Mưa rào', storm:'Dông'},
         wd:['CN','T2','T3','T4','T5','T6','T7'],
@@ -348,7 +374,8 @@ const m1 = v => v.toFixed(1)+' m';
    ========================================================= */
 const chart = document.getElementById('chart');
 let W=900,H=240;                  // real size in px, set by drawChart()
-const L=46,R=20,TOP=42,BOT=30, YMAX=5;
+const L=46,R=20,BOT=30, YMAX=5;
+let TOP=42;                       // 60 when the legend needs its own row above the chart
 let selDay = dayStart(Date.now());
 let scrub = null;   // ms while user drags
 
@@ -364,6 +391,7 @@ function drawChart(){
   W = Math.round(chart.getBoundingClientRect().width) || 900; H = W<640 ? 220 : innerHeight<860 ? 210 : 280;
   chart.setAttribute('viewBox', `0 0 ${W} ${H}`);
   chart.innerHTML='';
+  TOP = waveAt(selDay+43200000) != null ? 60 : 42;
   const d0 = selDay, d1 = d0+86400000, now = Date.now();
   const cursor = scrub ?? (now>=d0 && now<d1 ? now : null);
 
@@ -379,6 +407,19 @@ function drawChart(){
   if (past.length>1) svgEl('path',{d:pathOf(past),fill:'none',stroke:'var(--blue)','stroke-width':3.5,'stroke-linecap':'round'});
   if (fut.length>1)  svgEl('path',{d:pathOf(fut),fill:'none',stroke:'var(--blue-soft)','stroke-width':3.5,'stroke-linecap':'round'});
 
+  // wave height: a thin dashed line on the same metre scale, under the tide
+  const wv = []; for (let t=d0; t<=d1; t+=30*60000){ const w = waveAt(t); if (w != null) wv.push([X(t,d0), Y(w), t]); }
+  if (wv.length > 1){
+    svgEl('path',{d:pathOf(wv),fill:'none',stroke:'#d39b62','stroke-width':2.2,'stroke-dasharray':'6 5','stroke-linecap':'round'});
+    // small legend, top right
+    const lx = W-R, ly = 15;
+    svgEl('text',{x:lx,y:ly,'text-anchor':'end',class:'leg'}).textContent = T('waves');
+    const wl = 8*T('waves').length + 8;
+    svgEl('line',{x1:lx-wl-22,x2:lx-wl,y1:ly-5,y2:ly-5,stroke:'#d39b62','stroke-width':2.2,'stroke-dasharray':'6 5','stroke-linecap':'round'});
+    const tx = lx-wl-34;
+    svgEl('text',{x:tx,y:ly,'text-anchor':'end',class:'leg'}).textContent = T('tideLine');
+    svgEl('line',{x1:tx-9*T('tideLine').length-30,x2:tx-9*T('tideLine').length-8,y1:ly-5,y2:ly-5,stroke:'var(--blue)','stroke-width':3.5,'stroke-linecap':'round'});
+  }
   // x labels: 00:00, 06:00, 12:00, 18:00 + extremes
   for (const hh of [0,6,12,18]) svgEl('text',{x:X(d0+hh*3600000,d0),y:H-8,'text-anchor':'middle'}).textContent=pad(hh)+':00';
   for (const e of extremes(d0,d1)){
@@ -390,6 +431,8 @@ function drawChart(){
     const x=X(cursor,d0), v=tideAt(cursor);
     svgEl('line',{x1:x,x2:x,y1:TOP-8,y2:H-BOT,stroke:'#666','stroke-width':1.5});
     svgEl('text',{x,y:TOP-16,'text-anchor':'middle',class:'cur-t'}).textContent = hm(cursor);
+    const w = waveAt(cursor);
+    if (w != null) svgEl('circle',{cx:x,cy:Y(w),r:5,fill:'#d39b62',stroke:'#fff','stroke-width':2});
     svgEl('circle',{cx:x,cy:Y(v),r:9,fill:'var(--blue)',stroke:'#fff','stroke-width':3});
   }
 }
@@ -429,7 +472,8 @@ function updateArrows(){
 document.getElementById('dPrev').onclick = () => document.getElementById('days').scrollBy({left:-220});
 document.getElementById('dNext').onclick = () => document.getElementById('days').scrollBy({left: 220});
 document.getElementById('days').addEventListener('scroll', updateArrows);
-addEventListener('resize', () => { updateArrows(); drawChart(); });
+addEventListener('resize', () => { updateArrows(); drawChart(); fitMetrics(); });
+document.fonts?.ready.then(() => fitMetrics());   // the title gets wider when its font arrives
 
 /* =========================================================
    3b. WEATHER (Open-Meteo forecast, free, no key)
@@ -655,6 +699,13 @@ function wxDay(d0){
 /* =========================================================
    4. TABLE
    ========================================================= */
+// the smallest and the biggest waves of a day, from the hourly forecast
+function waveCell(d0){
+  const v = []; for (let t = d0; t < d0+86400000; t += 3600000){ const w = waveAt(t); if (w != null) v.push(w); }
+  if (v.length < 12) return '—';
+  const lo = Math.min(...v), hi = Math.max(...v);
+  return hi-lo < 0.1 ? m1(hi) : `${lo.toFixed(1)}–${m1(hi)}`;
+}
 function drawTable(){
   const tb=document.getElementById('tbody'); tb.innerHTML='';
   const today=dayStart(Date.now());
@@ -662,10 +713,11 @@ function drawTable(){
     const d0=dayStart(today,i), ex=extremes(d0,d0+86400000);
     const cell = arr => arr.map(e=>`<span class="t-line">${hm(e.t)}<small>${m1(e.h)}</small></span>`).join('') || '—';
     const tr=document.createElement('tr'); if(i===0) tr.className='today';
-    const w=wxDay(d0);
+    const w=wxDay(d0), wv=waveCell(d0);
     const wcell = w ? `<span class="wd">${wxIcon(WMO(w.code)[1],false,30)}<span>${Math.round(w.max)}° <small>${Math.round(w.min)}°</small>`
                     + (w.rainP>=20?`<small class="rp">💧${w.rainP}%</small>`:'')+`</span></span>` : '—';
-    tr.innerHTML=`<td>${dateLbl(d0)} <small>${wdLbl(d0)}</small></td><td>${wcell}</td><td>${cell(ex.filter(e=>e.high))}</td><td>${cell(ex.filter(e=>!e.high))}</td>`;
+    const wmini = wv !== '—' ? `<small class="wv-mini">🌊 ${wv}</small>` : '';
+    tr.innerHTML=`<td>${dateLbl(d0)} <small>${wdLbl(d0)}</small></td><td>${wcell}${wmini}</td><td>${cell(ex.filter(e=>e.high))}</td><td>${cell(ex.filter(e=>!e.high))}</td><td class="wcol">${wv}</td>`;
     tb.appendChild(tr);
   }
 }
@@ -673,6 +725,16 @@ function drawTable(){
 /* =========================================================
    5. STATUS CARD
    ========================================================= */
+// the boxes stay right of the title when they fit; else they go under it (phones always have them under it)
+function fitMetrics(){
+  const hero = document.querySelector('.hero'), box = document.querySelector('.metrics'), title = document.querySelector('.hero-title h1');
+  if (innerWidth <= 760){ hero.classList.remove('tight'); box.style.top = ''; return; }
+  hero.classList.remove('tight'); box.style.top = '';
+  if (box.getBoundingClientRect().left < title.getBoundingClientRect().right + 16){
+    hero.classList.add('tight');
+    box.style.top = Math.round(document.querySelector('.hero-title').getBoundingClientRect().bottom - hero.getBoundingClientRect().top + 10) + 'px';
+  }
+}
 function drawStatus(){
   const now=Date.now(), t = scrub ?? now, v=tideAt(t);
   document.getElementById('levelVal').textContent = m1(v);
@@ -680,6 +742,13 @@ function drawStatus(){
   const rising = tideAt(t+10*60000) > v;
   document.getElementById('miniLvl').title = rising ? T('rising') : T('falling');
   document.getElementById('lvlArrow').setAttribute('d', rising ? 'M24 16V4M19 9l5-5l5 5' : 'M24 4v12M19 11l5 5l5-5');
+  const wv = waveAt(t), box = document.getElementById('miniWave');
+  box.style.display = wv == null ? 'none' : '';
+  if (wv != null){
+    document.getElementById('waveVal').textContent = m1(wv);
+    document.getElementById('waveLbl').textContent = scrub ? T('wavesAt',{t:hm(t)}) : T('wavesNow');
+  }
+  fitMetrics();
   const d=VN(now);
   document.getElementById('clock').textContent =
     `${wdLbl(now)}, ${dateLbl(now)} · ${hm(now)}`;
@@ -712,7 +781,9 @@ function edgeAt(x, front){
 }
 
 // shared by the sea and by the splash drops, so both follow the same waves
-const SEA_LIB = `const vec2 IMG = vec2(1376.0, 768.0);
+const SEA_LIB = `uniform float uSea;                 // real wave height: 0 = a normal day (0.8 m), -0.7 = flat sea, 1 = rough sea (1.7 m and more)
+float runAmp(){ return 24.0*(1.0 + 0.6*uWind)*(1.0 + 0.5*uSea); }   // how far the water runs up the sand
+const vec2 IMG = vec2(1376.0, 768.0);
 const float HOR = 359.0, VPX = 1330.0;
 const vec2 DIR = vec2(0.88, 0.48);      // the way the tide and the waves travel: down and to the right
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
@@ -734,10 +805,10 @@ float along(vec2 p){ return -log(max(1.0 - (p.x*DIR.y - p.y*DIR.x + 560.0)/900.0
 float runUp(float M, float t){ return 0.5 + 0.5*sin(t*0.42 - M*2.0); }
 float shoreY(float M, float eb, float t){
   return HOR + eb
-    + eb/300.0*(runUp(M, t)*24.0*(1.0 + 0.6*uWind) + (noise(vec2(M*7.0, 1.0)) - 0.5)*26.0 + (noise(vec2(M*21.0, t*0.12)) - 0.5)*9.0);
+    + eb/300.0*(runUp(M, t)*runAmp() + (noise(vec2(M*7.0, 1.0)) - 0.5)*26.0 + (noise(vec2(M*21.0, t*0.12)) - 0.5)*9.0);
 }
 // how big wave number id is at this place: 0 = flat, 1 = big
-float waveSize(float M, float id){ return pow(smoothstep(0.50 - 0.15*uWind, 0.82, noise(vec2(M*3.4 + id*5.3, id*1.7))), 0.7); }
+float waveSize(float M, float id){ return pow(smoothstep(0.50 - 0.15*uWind - 0.14*uSea, 0.82, noise(vec2(M*3.4 + id*5.3, id*1.7))), 0.7); }
 // the wave that hits the small stone: x = seconds since the hit, y = number of the wave, z = how strong (0 = no water there)
 vec3 hitStone(){
   vec2 q = vec2(775.0, 535.0);
@@ -745,7 +816,7 @@ vec3 hitStone(){
   float id = floor(ph);
   // a little wave makes a little splash, a big wave makes a big one
   float size = (waveSize(along(vec2(715.0, 575.0)), id) + waveSize(along(q), id) + waveSize(along(vec2(860.0, 508.0)), id))/3.0;
-  return vec3(fract(ph)/0.17, id, (0.09 + 1.05*size)*(0.85 + 0.15*hash(vec2(id, 7.0)) + 0.30*uWind)*smoothstep(-8.0, 45.0, HOR + edgeBase(q.x) - q.y + 14.0));
+  return vec3(fract(ph)/0.17, id, (0.09 + 1.05*size)*(0.85 + 0.15*hash(vec2(id, 7.0)) + 0.30*uWind)*(1.0 + 0.45*uSea)*smoothstep(-8.0, 45.0, HOR + edgeBase(q.x) - q.y + 14.0));
 }
 `;
 
@@ -851,7 +922,7 @@ vec3 seaColor(vec2 p, float dy, float e, float M, float rx, float pe){
   c *= 0.92 + 0.16*fbm(vec2((p.x - 688.0)*g*0.006 + t*0.03, g*2.2 + t*0.05));
   c += (noise(vec2(p.x*0.03 + t*0.25, p.y*0.16)) - 0.5)*0.030;       // soft paint spots
   float sw = uWave*rx/(VPX*dy)/0.12 + t*0.55 + fbm(vec2(M*4.0, dy*0.02 + t*0.06))*3.5;   // small swell between the waves
-  c *= 1.0 + 0.055*sin(sw*3.14159)*smoothstep(8.0, 60.0, dy);
+  c *= 1.0 + 0.055*(1.0 + 0.6*uSea)*sin(sw*3.14159)*smoothstep(8.0, 60.0, dy);
   // sunlight / moonlight on the water
   float pathW = 44.0 + dy*0.42;
   float path = exp(-pow((p.x - uLight.x)/pathW, 2.0))*smoothstep(230.0, 10.0, dy)*uLight.y;
@@ -869,7 +940,7 @@ vec3 seaColor(vec2 p, float dy, float e, float M, float rx, float pe){
   float ph = wavePhase(w, M);
   float id = floor(ph), gap = 0.36*dy/w;                              // gap = px between two waves
   float y = -(fract(ph) - 0.5)*gap;                                   // px below the crest
-  float th = waveSize(M, id)*min(gap*0.17, 14.0)*(1.0 + 0.5*uWind);
+  float th = waveSize(M, id)*min(gap*0.17, 14.0)*(1.0 + 0.5*uWind)*(1.0 + 0.45*uSea);
   th *= smoothstep(24.0*pe, 100.0*pe, e)*smoothstep(0.62, 1.0, w)*smoothstep(9.0, 4.0, w);
   float big = smoothstep(4.0, 10.0, th);
   float top = -th*(0.60 + 0.80*noise(vec2(M*26.0, id)));
@@ -1011,7 +1082,7 @@ void main(){
       col = mix(col, mirror, film*(0.26 + 0.20*noise(vec2(p.x*0.02, p.y*0.30))));
       // the last wave leaves thin foam on the sand, then it disappears
       float back = smoothstep(0.1, 0.9, -cos(t*0.42 - M*2.0));
-      float reach = pe*24.0*(1.0 + 0.6*uWind)*(1.0 - runUp(M, t));
+      float reach = pe*runAmp()*(1.0 - runUp(M, t));
       if (back > 0.0 && p.x < 1100.0) col = mix(col, FOAM, lace(vec2(M*36.0, e/(16.0*max(pe, 0.14)) + 3.0) + 0.8*noise(p*0.06), 0.20)*back*0.40*smoothstep(reach + 2.0, reach*0.4, -e));
     }
     col *= 1.0 - vec3(0.16,0.15,0.12)*smoothstep(-7.0*pe - 1.0, 0.0, e)*step(e, 0.0)*smoothstep(0.04, 0.25, pe);   // soft shadow of the water edge on the sand
@@ -1136,18 +1207,18 @@ function initGL(){
   gl.enableVertexAttribArray(0);
   const U = n => gl.getUniformLocation(prog,n);
   GL.u = {time:U('uTime'), front:U('uFront'), wave:U('uWave'), sunPos:U('uSunPos'), moonPos:U('uMoonPos'), low:U('uLow'), light:U('uLight'), palm:U('uPalm'), meteor:U('uMeteor'), night:U('uNight'), day:U('uDay'), rising:U('uRising'),
-         cloud:U('uCloud'), rain:U('uRain'), wind:U('uWind'), fog:U('uFog'), flash:U('uFlash')};
+         cloud:U('uCloud'), rain:U('uRain'), wind:U('uWind'), sea:U('uSea'), fog:U('uFog'), flash:U('uFlash')};
   // the splash drops are small points, drawn after the sea
   const dp = link(DROP_VERT, DROP_FRAG), dbuf = gl.createBuffer(), D = {};
   gl.bindBuffer(gl.ARRAY_BUFFER, dbuf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(DROPS).map((_, n) => n), gl.STATIC_DRAW);
-  for (const n of ['uTime','uFront','uWave','uWind','uPx','uNight','uLow','uCloud','uRocks']) D[n] = gl.getUniformLocation(dp, n);
+  for (const n of ['uTime','uFront','uWave','uWind','uSea','uPx','uNight','uLow','uCloud','uRocks']) D[n] = gl.getUniformLocation(dp, n);
   gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
   GL.drawSea = () => { gl.useProgram(prog); gl.disable(gl.BLEND); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0); };
   GL.drawDrops = (ts, front, sky, nf) => {
     if (front < 380) return;                                                        // the stone is dry
     gl.useProgram(dp); gl.enable(gl.BLEND); gl.bindBuffer(gl.ARRAY_BUFFER, dbuf); gl.vertexAttribPointer(0,1,gl.FLOAT,false,0,0);
-    gl.uniform1f(D.uTime, ts/1000); gl.uniform1f(D.uFront, front); gl.uniform1f(D.uWave, Math.min(front, 400)); gl.uniform1f(D.uWind, WXS.wind);
+    gl.uniform1f(D.uTime, ts/1000); gl.uniform1f(D.uFront, front); gl.uniform1f(D.uWave, Math.min(front, 400)); gl.uniform1f(D.uWind, WXS.wind); gl.uniform1f(D.uSea, WXS.sea);
     gl.uniform1f(D.uPx, canvas.width/1376); gl.uniform1f(D.uNight, nf); gl.uniform1f(D.uLow, sky.low); gl.uniform1f(D.uCloud, WXS.cloud); gl.uniform1i(D.uRocks, 1);
     gl.drawArrays(gl.POINTS, 0, DROPS);
   };
@@ -1197,10 +1268,12 @@ new ResizeObserver(resizeScene).observe($('hero'));
 try { initGL(); } catch(e){ console.warn('WebGL water disabled:', e); }
 
 // weather effect state (moves smoothly towards the forecast)
-const WXS = {cloud:0, rain:0, wind:0.2, fog:0, flash:0, storm:false};
+const WXS = {cloud:0, rain:0, wind:0.2, sea:0, fog:0, flash:0, storm:false};
 const DEMO = new URLSearchParams(location.search).get('weather');   // ?weather=rain|storm|cloudy|fog|windy|clear
-function updateWeatherFx(w, n){          // n = time since the last picture, in 1/60 s
-  const tgt = {cloud:0, rain:0, wind:0.2, fog:0}; let kind='sun';
+const DEMO_WAVES = parseFloat(new URLSearchParams(location.search).get('waves'));   // ?waves=1.8 shows the sea with 1.8 m waves
+function updateWeatherFx(w, n, wave){    // n = time since the last picture, in 1/60 s; wave = real wave height in m
+  if (DEMO_WAVES >= 0) wave = DEMO_WAVES;
+  const tgt = {cloud:0, rain:0, wind:0.2, sea: wave == null ? 0 : Math.max(-0.7, Math.min(1, (wave-0.8)/0.9)), fog:0}; let kind='sun';
   if (w){ kind = WMO(w.code)[1];
     tgt.cloud = Math.max(0, (w.cloud-20)/80);                                  // a few clouds are already in the picture
     tgt.rain  = kind==='storm' ? 1 : kind==='rain' ? Math.min(1, 0.45 + w.rain/4) : kind==='drizzle' ? 0.3 : Math.min(1, w.rain/4);
@@ -1293,12 +1366,12 @@ function scene(ts){
   const t = scrub ?? Date.now(), dt = Math.min(0.1, Math.max(0, (ts-SEEN)/1000)); SEEN = ts;
   if (ENV.t === null || Math.abs(t-ENV.t) > 500){
     const level = tideAt(t), nf = nightFactor(t), d = VN(t), hour = d.getUTCHours()+d.getUTCMinutes()/60;   // nf: night 0..1
-    Object.assign(ENV, {t, front: frontAt(level), rising: tideAt(t+600000) > level, nf, sky: skyAt(t, nf), w: wxSeen(t),
+    Object.assign(ENV, {t, front: frontAt(level), rising: tideAt(t+600000) > level, nf, sky: skyAt(t, nf), w: wxSeen(t), wave: waveAt(t),
       sun: hour>=8 && hour<16 ? Math.sin((hour-8)/8*Math.PI) : 0});
   }
   const {nf, sky, rising} = ENV;
   FRONT = FRONT===null ? ENV.front : FRONT + (ENV.front-FRONT)*(1-Math.exp(-3.7*dt));
-  updateWeatherFx(ENV.w, dt*60);
+  updateWeatherFx(ENV.w, dt*60, ENV.wave);
   const dayBright = ENV.sun*(1-WXS.cloud);
 
   if (GL.ok){
@@ -1310,7 +1383,7 @@ function scene(ts){
     gl.uniform3fv(u.sunPos, sky.sun); gl.uniform3fv(u.moonPos, sky.moon); gl.uniform1f(u.low, sky.low); gl.uniform2fv(u.light, sky.light); gl.uniform1f(u.palm, VIEW.palm); gl.uniform4fv(u.meteor, meteorAt(ts, nf));
     gl.uniform1f(u.day, dayBright);
     gl.uniform1f(u.rising, rising?1:0);
-    gl.uniform1f(u.cloud, WXS.cloud); gl.uniform1f(u.rain, WXS.rain); gl.uniform1f(u.wind, WXS.wind);
+    gl.uniform1f(u.cloud, WXS.cloud); gl.uniform1f(u.rain, WXS.rain); gl.uniform1f(u.wind, WXS.wind); gl.uniform1f(u.sea, WXS.sea);
     gl.uniform1f(u.fog, WXS.fog);     gl.uniform1f(u.flash, WXS.flash);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     GL.drawDrops(ts, FRONT, sky, nf);
@@ -1362,6 +1435,7 @@ function film(ts){
    7. INIT
    ========================================================= */
 function refresh(){ drawChart(); drawStatus(); drawWeather(); }
+document.getElementById('miniWave').onclick = () => document.getElementById('wx').scrollIntoView({behavior:'smooth', block:'center'});
 document.getElementById('miniWx').onclick = () => document.getElementById('wx').scrollIntoView({behavior:'smooth', block:'center'});
 function drawAll(){ drawDays(); drawTable(); drawSource(); refresh(); }
 
