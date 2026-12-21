@@ -609,9 +609,11 @@ function satClouds(now, modelLow){
   if (!SAT.light || now-SAT.at > 45*60000 || now < SAT.at) return null;
   const s = sunTimes(SAT.at), sun = s ? 0.88*Math.sin(Math.PI*Math.max(0, Math.min(1, (SAT.at-s.sr)/(s.ss-s.sr)))) : 0;   // height of the sun, 0..0.88
   const mean = (v, from, full) => v.reduce((a,x) => a + Math.max(0, Math.min(1, (x-from)/(full-from))), 0)/v.length;
-  const cold = SAT.heat.reduce((a,x) => a+x, 0)/SAT.heat.length, heat = mean(SAT.heat, 38, 96);
+  // heat: the clear sea is about 29 (never above 35). A layer of middle clouds is colder (50-65) even when it is thin and dark in
+  // normal light, and a person on the beach still sees a grey sky (21 Dec, 8:00: light said 26 %, the sky was almost closed)
+  const cold = SAT.heat.reduce((a,x) => a+x, 0)/SAT.heat.length, heat = mean(SAT.heat, 36, 62);
   let cloud;
-  if (sun > 0.2){ const k = Math.min(1, 0.35 + 1.1*sun); cloud = mean(SAT.light, 22+12*k, 22+68*k); }   // a low sun makes the photo darker
+  if (sun > 0.2){ const k = Math.min(1, 0.35 + 1.1*sun); cloud = 1 - (1 - mean(SAT.light, 22+12*k, 22+68*k))*(1-heat); }   // a low sun makes the photo darker
   else cloud = 1 - (1-heat)*(1-0.6*(modelLow||0)/100);                             // night: low, warm clouds are hard to see, so ask the forecast too
   return {cloud: Math.round(100*cloud), cold};
 }
