@@ -862,6 +862,18 @@ float rainLayer(vec2 p, float w, float speed){
   float f = fract(y), xf = fract(q.x/w);
   return on * smoothstep(0.5,0.1,abs(xf-0.5)) * smoothstep(0.0,0.08,f) * smoothstep(0.5,0.15,f);
 }
+// clouds painted by code: a flat layer high above the sea, so they are big overhead and small and flat near the horizon.
+// more real clouds = more and bigger patches (x = how thick, y = light from above)
+// every layer of the noise is turned, so no straight edges can be seen
+float puffs(vec2 q){ float v = 0.0, a = 0.5; for (int i=0;i<4;i++){ q = mat2(0.80,0.60,-0.60,0.80)*q; v += a*noise(q); q = q*2.07 + 3.7; a *= 0.5; } return v; }
+vec2 clouds(vec2 p){
+  float h = max(HOR - p.y, 0.0), z = 150.0/(h + 62.0);
+  vec2 q = vec2((p.x - 688.0)*z*0.0085, z*4.6) + vec2(uTime*(0.006 + 0.016*uWind), 0.0);
+  q += 0.45*vec2(puffs(q*1.3 + 5.0), puffs(q*1.3 + 19.0));
+  float from = mix(0.67, 0.24, pow(uCloud, 0.75));
+  float n = puffs(q), up = puffs(q + vec2(0.05, 0.20));
+  return vec2(smoothstep(from, from + 0.13, n), clamp(0.55 + 3.2*(n - up) - 0.9*max(n - from - 0.10, 0.0), 0.0, 1.0));
+}
 vec3 img(vec2 p){ return texture2D(uImg, clamp(p,vec2(0.0),IMG-1.0)/IMG).rgb; }
 
 float line(float d, float w){ return 1.0 - smoothstep(w, w+1.0, abs(d)); }
@@ -947,7 +959,7 @@ vec3 seaColor(vec2 p, float dy, float e, float M, float rx, float pe){
   float glint = smoothstep(0.40, 0.62, noise(vec2(p.x*0.022*(1.0 + 12.0/(dy + 6.0)) + t*0.1, log(dy + 4.0)*17.0 - t*0.45)));
   vec3 lightCol = mix(mix(vec3(1.0,0.90,0.74), vec3(1.0,0.72,0.52), uLow), vec3(1.0,0.95,0.86), uNight);
   c = mix(c, lightCol, min(path*(0.18 + 0.62*glint), 0.92)*(1.0 - 0.8*uCloud));
-  c = mix(c, vec3(0.50,0.80,0.90)*(0.30 + 0.85*dot(c, vec3(0.33))), (1.0 - uLow)*(1.0 - uNight)*(1.0 - 0.85*uCloud)*0.85*smoothstep(190.0, 10.0, dy));          // a clear day: the far sea takes the blue of the sky
+  c = mix(c, vec3(0.50,0.80,0.90)*(0.30 + 0.85*dot(c, vec3(0.33))), (1.0 - uLow)*(1.0 - uNight)*(1.0 - 0.85*uCloud*uCloud)*0.85*smoothstep(190.0, 10.0, dy));          // a clear day: the far sea takes the blue of the sky
   c = mix(c, vec3(0.80,0.60,0.70)*(0.35 + 0.85*dot(c, vec3(0.33))), uLow*(1.0 - uNight)*(0.30 + 0.22*smoothstep(260.0, 0.0, dy)));          // the sea takes the sunset colour
   // small pencil dashes
   float far = smoothstep(3.0, 14.0, dy);
@@ -1021,15 +1033,16 @@ void main(){
   vec2 p = vec2(vUv.x*IMG.x, 34.0 + vUv.y*700.0);
   vec3 splashHit = p.x > 620.0 && p.x < 960.0 && p.y > 385.0 ? hitStone() : vec3(9.0, 0.0, 0.0);
   vec3 col = img(p);
+  float dull = uCloud*uCloud;                      // grey light: only when the sky is really closed
   if (p.y < HOR + 2.0){                           // sun and moon move behind the clouds, boats and hills
     float front = texture2D(uFrontSky, vec2(p.x/1376.0, min(p.y, 356.0)/358.0)).r;
     // a clear day has a blue sky; it turns pink and orange only near sunrise and sunset
-    float blue = (1.0 - uNight)*(1.0 - uLow)*(1.0 - 0.85*uCloud), sl = dot(col, vec3(0.3,0.59,0.11));
+    float blue = (1.0 - uNight)*(1.0 - uLow)*(1.0 - 0.85*dull), sl = dot(col, vec3(0.3,0.59,0.11));
     float trees = step(1226.0, p.x), solid = front*(1.0 - trees*smoothstep(0.60, 0.72, sl));   // near the trees only the dark parts are solid
     vec3 air = mix(vec3(0.36,0.64,0.93), vec3(0.74,0.90,0.97), smoothstep(40.0, 350.0, p.y))*(0.55 + 0.55*sl);
     vec3 far = mix(col, vec3(sl)*vec3(0.98,1.04,1.10), 0.65 - 0.5*trees);                      // clouds white, hills blue-grey
     col = mix(col, mix(air, far, solid), 0.88*blue);
-    float up = (1.0 - uNight)*(1.0 - 0.75*uCloud);
+    float up = (1.0 - uNight)*(1.0 - 0.75*dull);
     float sd = length(p - uSunPos.xy);
     vec3 warm = mix(vec3(1.0,0.90,0.68), vec3(1.0,0.66,0.42), uLow);
     float horizon = smoothstep(120.0, 359.0, p.y);
@@ -1038,10 +1051,10 @@ void main(){
     col = mix(col, warm, halo*up*(1.0 - 0.65*front));
     vec2 q = (p - uSunPos.xy)/(uSunPos.z*1.0567)*0.5 + 0.5;
     if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0){
-      vec4 s = texture2D(uSun, q)*(1.0 - 0.92*front)*(1.0 - 0.70*uCloud);
+      vec4 s = texture2D(uSun, q)*(1.0 - 0.92*front)*(1.0 - 0.70*dull);
       col = col*(1.0 - s.a) + s.rgb*mix(vec3(1.02), vec3(1.0,0.80,0.64), uLow);
     }
-    float mo = smoothstep(0.35, 0.95, uNight)*(1.0 - 0.75*uCloud);
+    float mo = smoothstep(0.35, 0.95, uNight)*(1.0 - 0.75*dull);
     float md = length(p - uMoonPos.xy);
     col += vec3(0.55,0.50,0.46)*exp(-max(md - uMoonPos.z*0.9, 0.0)/48.0)*0.55*mo*(1.0 - 0.6*front);
     // stars and the falling star are far away: behind the moon, clouds, hills and the palm
@@ -1068,6 +1081,14 @@ void main(){
     if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0){
       vec4 s = texture2D(uMoon, q)*(1.0 - 0.85*front)*mo;
       col = col*(1.0 - s.a) + s.rgb*vec3(1.95,1.80,1.36);                                  // bright, because the night colour comes later
+    }
+    if (uCloud > 0.02){                           // in front of the sun, moon and stars, behind the hills, boats and trees
+      vec2 k = clouds(p);
+      vec3 lit = mix(vec3(1.0,0.99,0.97), vec3(1.0,0.87,0.79), uLow*(1.0 - uNight)), dark = mix(vec3(0.74,0.80,0.88), vec3(0.80,0.67,0.77), uLow*(1.0 - uNight));
+      vec3 cc = mix(dark, lit, k.y) + (fbm(p*vec2(0.05, 0.09)) - 0.47)*0.07;                    // soft watercolour spots
+      cc += warm*0.22*up*exp(-sd/90.0);                                                          // the sun shines through
+      float a = k.x*(0.90 - 0.35*exp(-sd/70.0)*up)*smoothstep(0.0, 0.10, uCloud)*smoothstep(352.0, 310.0, p.y);
+      col = mix(col, cc, a*(1.0 - solid*max(trees, smoothstep(255.0, 278.0, p.y))));
     }
   }
   float t = uTime, dy = p.y - HOR;                // dy = px below the horizon (bigger = closer)
@@ -1120,9 +1141,9 @@ void main(){
   float lum = dot(col, vec3(0.3,0.59,0.11));
   float sky = 1.0 - smoothstep(HOR-30.0, HOR+10.0, p.y);
   float cl = fbm(vec2(p.x*0.004 - t*0.02, p.y*0.012));
-  col = mix(col, vec3(lum)*vec3(0.92,0.94,0.98), uCloud*0.55);
-  col = mix(col, col*(0.72+0.4*cl), uCloud*sky*0.8);
-  col *= 1.0 - 0.12*uCloud - 0.22*uRain;
+  col = mix(col, vec3(lum)*vec3(0.92,0.94,0.98), dull*0.55);
+  col = mix(col, col*(0.72+0.4*cl), dull*sky*0.5);
+  col *= 1.0 - 0.12*dull - 0.22*uRain;
   col = mix(col, vec3(0.85,0.86,0.88), uFog*(0.25 + 0.45*(1.0 - smoothstep(0.0, 260.0, abs(p.y-HOR)))));
   float rn = rainLayer(p, 3.0, 9.0) + 0.7*rainLayer(p + 31.0, 5.0, 13.0);
   col = mix(col, vec3(0.88,0.90,0.94), clamp(rn,0.0,1.0)*0.45*uRain);
@@ -1288,6 +1309,7 @@ try { initGL(); } catch(e){ console.warn('WebGL water disabled:', e); }
 // weather effect state (moves smoothly towards the forecast)
 const WXS = {cloud:0, rain:0, wind:0.2, sea:0, fog:0, flash:0, storm:false};
 const DEMO = new URLSearchParams(location.search).get('weather');   // ?weather=rain|storm|cloudy|fog|windy|clear
+const DEMO_CLOUDS = parseFloat(new URLSearchParams(location.search).get('clouds'));   // ?clouds=60 shows the sky with 60 % clouds
 const DEMO_WAVES = parseFloat(new URLSearchParams(location.search).get('waves'));   // ?waves=1.8 shows the sea with 1.8 m waves
 function updateWeatherFx(w, n, wave){    // n = time since the last picture, in 1/60 s; wave = real wave height in m
   if (DEMO_WAVES >= 0) wave = DEMO_WAVES;
@@ -1300,6 +1322,7 @@ function updateWeatherFx(w, n, wave){    // n = time since the last picture, in 
   if (DEMO){ Object.assign(tgt, {clear:{cloud:0,rain:0,wind:0.15,fog:0}, cloudy:{cloud:0.9,rain:0,wind:0.3,fog:0},
       rain:{cloud:0.9,rain:0.7,wind:0.4,fog:0}, storm:{cloud:1,rain:1,wind:1,fog:0},
       fog:{cloud:0.6,rain:0,wind:0.1,fog:1}, windy:{cloud:0.3,rain:0,wind:1,fog:0}}[DEMO] || {}); kind = DEMO==='storm'?'storm':kind; }
+  if (DEMO_CLOUDS >= 0) tgt.cloud = Math.max(0, (DEMO_CLOUDS-20)/80);
   for (const k in tgt) WXS[k] += (tgt[k]-WXS[k])*(1-Math.pow(0.97, n));
   WXS.storm = kind==='storm';
   if (WXS.storm && Math.random() < 0.004*n) WXS.flash = 1;
