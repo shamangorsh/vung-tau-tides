@@ -348,7 +348,7 @@ const I18N = {
         wd:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],
         months:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],
         compass:['N','NE','E','SE','S','SW','W','NW'],
-        note:'Tide and weather data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> Marine and Weather forecast (CC BY 4.0), Vũng Tàu. Clouds now: based on <a href="https://www.jma.go.jp/bosai/map.html#contents=himawari" target="_blank" rel="noopener">Himawari satellite images</a> (Japan Meteorological Agency), edited. Heights in metres, shifted to an approximate chart datum; times are Vietnam time (UTC+7). Without internet, the page shows the last saved forecast (weather up to 3 days old). Not for navigation.' },
+        note:'Tide and weather data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> Marine and Weather forecast (CC BY 4.0), Vũng Tàu. Clouds now: based on <a href="https://www.jma.go.jp/bosai/map.html#contents=himawari" target="_blank" rel="noopener">Himawari satellite images</a> (Japan Meteorological Agency), edited. UV index: CAMS (Copernicus). Heights in metres, shifted to an approximate chart datum; times are Vietnam time (UTC+7). Without internet, the page shows the last saved forecast (weather up to 3 days old). Not for navigation.' },
   vi: { title:'Thủy triều Vũng Tàu', levelNow:'Mực nước hiện tại', levelAt:'Mực nước lúc {t}', rising:'↑ Đang lên', falling:'↓ Đang xuống',
         next:'Nước {k} tiếp theo lúc <b>{t}</b> ({h}) — còn {hh} giờ {mm} phút', high:'lớn', low:'ròng',
         live:'● Dự báo trực tuyến · cập nhật {t}', sat:' · mây từ vệ tinh {t}', saved:'○ Không có kết nối · dự báo đã lưu lúc {t}', offline:'○ Ước tính ngoại tuyến', today:'Hôm nay', tomorrow:'Ngày mai',
@@ -360,7 +360,7 @@ const I18N = {
         wd:['CN','T2','T3','T4','T5','T6','T7'],
         months:['thg 1','thg 2','thg 3','thg 4','thg 5','thg 6','thg 7','thg 8','thg 9','thg 10','thg 11','thg 12'],
         compass:['B','ĐB','Đ','ĐN','N','TN','T','TB'],
-        note:'Dữ liệu thủy triều và thời tiết: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0), Vũng Tàu. Mây hiện tại: dựa trên <a href="https://www.jma.go.jp/bosai/map.html#contents=himawari" target="_blank" rel="noopener">ảnh vệ tinh Himawari</a> (Cơ quan Khí tượng Nhật Bản), đã xử lý. Độ cao tính bằng mét, quy về số 0 hải đồ (ước tính); giờ Việt Nam (UTC+7). Khi không có Internet, trang hiển thị dự báo đã lưu gần nhất (thời tiết tối đa 3 ngày). Không dùng cho hàng hải.' }
+        note:'Dữ liệu thủy triều và thời tiết: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0), Vũng Tàu. Mây hiện tại: dựa trên <a href="https://www.jma.go.jp/bosai/map.html#contents=himawari" target="_blank" rel="noopener">ảnh vệ tinh Himawari</a> (Cơ quan Khí tượng Nhật Bản), đã xử lý. Chỉ số UV: CAMS (Copernicus). Độ cao tính bằng mét, quy về số 0 hải đồ (ước tính); giờ Việt Nam (UTC+7). Khi không có Internet, trang hiển thị dự báo đã lưu gần nhất (thời tiết tối đa 3 ngày). Không dùng cho hàng hải.' }
 };
 const LANG = new URLSearchParams(location.search).get('lang')==='vi' ? 'vi' : 'en';
 const LG = () => I18N[LANG];
@@ -483,6 +483,8 @@ const WX = {
      + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index'
      + '&hourly=temperature_2m,weather_code,precipitation,precipitation_probability,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_direction_10m'
      + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max',
+  // UV: the weather forecast above is too low at midday, the European air model (CAMS) follows the height of the sun much better
+  uvUrl: 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=10.346&longitude=107.084&timezone=Asia%2FHo_Chi_Minh&past_days=1&forecast_days=5&hourly=uv_index',
   d: null, ht: null, dt: null, at: 0
 };
 const WMO = c =>
@@ -558,7 +560,11 @@ async function loadWeather(){
   let json = age < 14*60000 ? c.json : null;
   WX.at = c?.at ?? 0;
   if (!json){
-    try { json = await getJson(WX.url); save(KEY, json); WX.at = Date.now(); }
+    try {
+      const [main, uv] = await Promise.all([getJson(WX.url), getJson(WX.uvUrl).catch(() => null)]);
+      json = main; json.uv = uv?.hourly ?? c?.json.uv ?? null;                 // no UV now: keep the last one
+      save(KEY, json); WX.at = Date.now();
+    }
     catch(e){                                                                // no internet: the saved forecast
       console.warn('Weather unavailable', e);
       if (age > SAVED_WEATHER_OK){ WX.d = null; return false; }
@@ -570,6 +576,16 @@ async function loadWeather(){
   WX.dt = json.daily.time.map(s=>Date.parse(s+'T00:00+07:00'));
   return true;
 }
+// UV index at a moment (between two hours), and the biggest one of a day; without CAMS data the weather forecast is used
+function uvAt(ms){
+  const U = WX.d?.uv; if (!U) return null;
+  const f = (ms - Date.parse(U.time[0]+'+07:00'))/3600000, i = Math.floor(f), a = U.uv_index[i], b = U.uv_index[i+1];
+  return a == null || b == null ? null : a + (b-a)*(f-i);
+}
+function uvMax(d0, fallback){
+  const v = []; for (let h=0; h<24; h++){ const x = uvAt(d0+h*3600000); if (x != null) v.push(x); }
+  return v.length > 20 ? Math.max(...v) : fallback;
+}
 // weather at a moment (nearest hour)
 function wxAt(ms){
   if (!WX.d) return null;
@@ -578,7 +594,7 @@ function wxAt(ms){
            cloud:H.cloud_cover[i], wind:H.wind_speed_10m[i], dir:H.wind_direction_10m[i] };
 }
 /* ---- the real clouds: Himawari weather satellite (Japan Meteorological Agency), a new photo every 10 minutes ----
-   One photo dot is about 5 km. We read 7 x 5 dots of sea next to Vung Tau in two photos:
+   One photo dot is about 5 km. We read 7 x 5 dots around Vung Tau (what a person there sees) in two photos:
    ALBD = normal light (bright = clouds that block the sun; thin high clouds stay dark), TBB = heat (bright = cold, high clouds). */
 const SAT = {base: 'https://www.jma.go.jp/bosai/himawari/data/satimg/', at: 0, light: null, heat: null};
 function satDots(time, photo){
@@ -586,7 +602,7 @@ function satDots(time, photo){
     const im = new Image(); im.crossOrigin = 'anonymous'; im.onerror = () => no(new Error('no photo '+time));
     im.onload = () => { try {
       const c = document.createElement('canvas'); c.width = 7; c.height = 5;
-      const g = c.getContext('2d', {willReadFrequently:true}); g.drawImage(im, 132, 20, 7, 5, 0, 0, 7, 5);
+      const g = c.getContext('2d', {willReadFrequently:true}); g.drawImage(im, 129, 18, 7, 5, 0, 0, 7, 5);   // the town is dot 132, 19
       const d = g.getImageData(0, 0, 7, 5).data, v = []; for (let i=0;i<d.length;i+=4) v.push(d[i]); ok(v);
     } catch(e){ no(e); } };
     im.src = `${SAT.base}${time}/fd/${time}/${photo}/5/25/15.jpg`;
@@ -609,11 +625,11 @@ function satClouds(now, modelLow){
   if (!SAT.light || now-SAT.at > 45*60000 || now < SAT.at) return null;
   const s = sunTimes(SAT.at), sun = s ? 0.88*Math.sin(Math.PI*Math.max(0, Math.min(1, (SAT.at-s.sr)/(s.ss-s.sr)))) : 0;   // height of the sun, 0..0.88
   const mean = (v, from, full) => v.reduce((a,x) => a + Math.max(0, Math.min(1, (x-from)/(full-from))), 0)/v.length;
-  // heat: the clear sea is about 29 (never above 35). A layer of middle clouds is colder (50-65) even when it is thin and dark in
-  // normal light, and a person on the beach still sees a grey sky (21 Dec, 8:00: light said 26 %, the sky was almost closed)
-  const cold = SAT.heat.reduce((a,x) => a+x, 0)/SAT.heat.length, heat = mean(SAT.heat, 36, 62);
+  // checked on 29 and 30 Dec 2026. Clear sky: heat 27-35, light up to about 48 (sand and houses are brighter than the sea).
+  // A thin layer of middle clouds is dark in normal light but cold in the heat photo, so both photos count.
+  const cold = SAT.heat.reduce((a,x) => a+x, 0)/SAT.heat.length, heat = mean(SAT.heat, 36, 56);
   let cloud;
-  if (sun > 0.2){ const k = Math.min(1, 0.35 + 1.1*sun); cloud = 1 - (1 - mean(SAT.light, 22+12*k, 22+68*k))*(1-heat); }   // a low sun makes the photo darker
+  if (sun > 0.2){ const k = Math.min(1, 0.35 + 1.1*sun); cloud = 1 - (1 - mean(SAT.light, 22+34*k, 22+72*k))*(1-heat); }   // a low sun makes the photo darker
   else cloud = 1 - (1-heat)*(1-0.6*(modelLow||0)/100);                             // night: low, warm clouds are hard to see, so ask the forecast too
   return {cloud: Math.round(100*cloud), cold};
 }
@@ -686,7 +702,7 @@ function drawWeather(){
       ${stat(T('sea'), sea.temp!=null ? sea.temp.toFixed(1)+'°' : '—')}
       ${stat(T('waves'), sea.wave!=null ? sea.wave.toFixed(1)+' m' : '—')}
       ${useNow ? stat(T('hum'), C.relative_humidity_2m+'%') : stat(T('clouds'), w.cloud+'%')}
-      ${stat(T('uv'), useNow ? (C.uv_index??0).toFixed(0) : (s? WX.d.daily.uv_index_max[s.i].toFixed(0)+' '+T('max'):'—'))}
+      ${stat(T('uv'), useNow ? (uvAt(now) ?? C.uv_index ?? 0).toFixed(0) : (s? uvMax(dayStart(t), WX.d.daily.uv_index_max[s.i]).toFixed(0)+' '+T('max'):'—'))}
     </div>`;
 }
 // daily weather for the table
